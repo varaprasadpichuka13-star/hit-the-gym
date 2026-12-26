@@ -5,9 +5,10 @@
 - Inspected the initially empty HIT THE GYM folder. Created a local Git repository, ignore rules, four project documents and empty android/ and backend/ directories.
 - Confirmed Sideby was formerly Close. Extracted its Android design system read-only in DESIGN.md. The dark palette is a proposal.
 - Created and verified the public GitHub target in AGENTS.md. The fitness repository has independent history.
-- The owner selected the existing SARVAM HACK project for reuse and requested hosted Sideby retirement only. Verified project identity and the old client dependency. Inventory and an encrypted logical snapshot are stored privately outside Git. Decryption and row counts checked. Managed backup access was denied. Full recovery and restore testing remain pending.
-- No hosted cleanup, fitness deployment, Android build, Sarvam call or device test yet. Hold app development until infrastructure is settled.
-- Prepared the first fitness migration for per-user language preferences. Local PGlite 0.6.4 with simulated Auth passed owner insert/read/update, anonymous read/write denial, cross-account read/insert/update isolation, blocked owner reassignment and blocked client deletion. Hosted RLS and actual JWT behavior remain unverified.
+- Completed owner-approved hosted retirement in SARVAM HACK. Sideby source and GitHub were untouched. The free project had no managed backup. A private encrypted logical backup of affected resources passed isolated restoration in PGlite with simulated platform services. A fresh preflight export matched. This was not a full hosted platform restore.
+- Verified removal of the prior application schema, tables, routines, Realtime membership, account and dependent sessions. Preserved managed schemas, project settings, API keys and migration history.
+- Deployed `20261226132416_fitness_access_baseline` for per-user language preferences. Local PGlite and hosted SQL with simulated identities passed owner insert/read/update, anonymous read/write denial, cross-account isolation, blocked owner reassignment and blocked client deletion. Hosted test transaction rolled back. Confirmed zero users, sessions, refresh tokens and preference rows. Security and performance advisors returned no findings.
+- Open verification covers real client sign-in, JWTs and old public-key access. Existing clients may still contact Auth. API key rotation was excluded from retirement. No Android build, Sarvam call or device test yet.
 
 ## Recommended architecture · pending owner approval
 
@@ -21,7 +22,7 @@ Use **Supabase Postgres and Auth** in the approved project, with TypeScript Edge
 
 ## Roadmap and checkpoints
 
-0. **Infrastructure** — Resolve backup limitations and obtain itemized cleanup approval. Retire only approved resources, verify old-client isolation, then apply and test versioned fitness migrations and RLS.
+0. **Infrastructure** — Database baseline deployed. Review client keys and sign-in settings before connecting Android.
 1. **Design and setup** — Confirm stack, establish both themes and build skippable onboarding. Verify restart, editing and skipped fields.
 2. **First complete workout** — Confirm navigation first. Build Today, a beginner plan, guided exercises, rest, manual logging and history. Verify offline completion and recovery after interruption.
 3. **Plan changes** — Build scheduling, adaptation and rest rules. Test the holiday scenario in PRODUCT.md, cancellation, duplicate requests, stale plans, pain constraints and history preservation.
@@ -30,6 +31,6 @@ Use **Supabase Postgres and Auth** in the approved project, with TypeScript Edge
 
 ## Decisions
 
-- **Next** — Review hosted retirement scope and recovery options. Confirm the Android stack and local-first approach before building.
+- **Next** — Confirm the Android stack and local-first approach before building.
 - **Before navigation** — Review and approve the destination layout. One candidate is Today, Schedule and Progress, with workouts on Today, food via the assistant and preferences in a profile menu.
 - **Later** — Confirm Edge Functions and brand before implementation of those decisions.

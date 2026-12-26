@@ -11,7 +11,7 @@ This repository is exclusively for the new Android fitness project for Sarvam Ye
 ## Boundaries
 
 - Work only in this repository. Reserve `android/` for the client and `backend/` for server code. These are empty placeholders. No shared builds, credentials, application IDs, data stores or infrastructure with other projects.
-- Sideby (formerly Close, local CLOSE TO FAMILY) is a read-only UI reference. Never modify its files or call-family-more repository. The owner requested retirement of its hosted resources only in SARVAM HACK, subject to the cleanup gate below.
+- Sideby (formerly Close, local CLOSE TO FAMILY) is a read-only UI reference. Never modify its files or call-family-more repository. Its hosted application resources have been retired. Never replay its old migrations into the fitness backend.
 - Keep provider credentials server-side. Never commit secrets, recordings or personal health records. Minimize information sent to providers. Verify current official API docs before integration and record the verification date and links.
 - Use shared theme tokens and components on every screen. Keep dependencies justified. Handle loading, empty, offline, permission denial and recoverable failure wherever applicable.
 - Treat AI output as a proposal. Validate allowed actions and current state in application code. Require confirmation before applying assistant changes. Preserve history and user data through edits, retries, migrations and updates. Never report success without evidence of completion.
@@ -22,6 +22,8 @@ This repository is exclusively for the new Android fitness project for Sarvam Ye
 - The only approved Supabase target is SARVAM HACK in eu-west-1. Match the exact project ref against the private owner inventory before any operation. Never assume a CLI default. Never delete the project or alter other projects. Keep backups, credentials, private identifiers and cleanup inventories out of Git.
 - Before irreversible operations verify backup coverage, review the exact affected resources and consequences with the owner, obtain explicit confirmation and recheck for drift. Preserve system schemas, managed infrastructure and migration history. No broad schema resets. Use supported Auth administration for account retirement.
 - Keep reviewed SQL in `supabase/migrations/` and access tests in `supabase/tests/`. Keep the Data API closed by default. Enable RLS on exposed tables, limit grants to required operations, enforce ownership on reads and writes and test unauthenticated, owner and cross-account cases. Never give AI database credentials.
+- The first hosted fitness migration is `20261226132416_fitness_access_baseline`. Three earlier hosted history entries belong to the retired application. Preserve them. Compare versions before deploying, never reset or repair history automatically, and never run disposable database fixtures on hosted Supabase.
+- Project API keys and Auth configuration were retained. Before connecting the Android client, review old client access and agree on any key changes with the owner. Separate app credentials from the old client. A public key alone never establishes user identity.
 
 ## Finish each increment
 
