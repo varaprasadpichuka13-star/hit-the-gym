@@ -1,0 +1,46 @@
+apply plugin: 'com.android.application'
+apply plugin: 'org.jetbrains.kotlin.android'
+apply plugin: 'org.jetbrains.kotlin.plugin.compose'
+
+android {
+    namespace 'dev.resolution02.fitness'
+    compileSdk 36
+    defaultConfig {
+        applicationId 'dev.resolution02.fitness'
+        minSdk 26
+        targetSdk 36
+        versionCode 1
+        versionName '0.1'
+        manifestPlaceholders = [label: 'Fitness']
+    }
+    buildTypes {
+        debug {
+            if (project.hasProperty('phoneTest')) {
+                applicationIdSuffix '.qa'
+                manifestPlaceholders = [label: 'Fitness QA']
+            }
+        }
+    }
+    buildFeatures { compose true }
+    testOptions { unitTests.includeAndroidResources = true }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+kotlin { jvmToolchain(21); compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) } }
+tasks.withType(Test).configureEach {
+    maxParallelForks = 1
+    // Keep simulated Android apps and their DataStore/looper state isolated.
+    forkEvery = 1
+    jvmArgs '-XX:ActiveProcessorCount=2'
+}
+dependencies {
+    implementation platform('androidx.compose:compose-bom:2025.06.01')
+    implementation 'androidx.activity:activity-compose:1.10.1'
+    implementation 'androidx.compose.material3:material3'
+    implementation 'androidx.datastore:datastore-preferences:1.1.7'
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.robolectric:robolectric:4.16'
+    testImplementation 'androidx.compose.ui:ui-test-junit4'
+}
