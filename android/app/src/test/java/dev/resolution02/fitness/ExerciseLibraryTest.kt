@@ -12,7 +12,7 @@ class ExerciseLibraryTest {
         assertEquals(exercises.drop(23), addedExercises)
         assertTrue(addedExercises.all { exercise ->
             exercise.setup.isNotBlank() && exercise.steps.isNotBlank() &&
-                exercise.mistakes.isNotEmpty() && exercise.musclesWorked().any { it.primary } &&
+                exercise.mistakes.size >= 2 && exercise.musclesWorked().any { it.primary } &&
                 exercise.alternatives.none { it.id == exercise.id } && exercise.references.isNotEmpty()
         })
     }

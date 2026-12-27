@@ -7,7 +7,9 @@ Missing the gym should not mean abandoning fitness. Help someone decide what the
 ## Experience requirements
 
 - **Setup** — Target about 30 seconds, offline, with no required typing, sign-in or permissions. Use four skippable steps and go directly to Home. No completion page. Save answers and progress privately on the phone. Restore unfinished setup, preserve answers on Back and open Home after completion. Support future profile edits.
-- **Today** — Show the planned session, duration, Start and a direct way to change or reschedule it. Provide the weekly schedule, progress and history here. Food and voice assistance remain future work.
+- **Today** — Show the planned session, estimated duration and exercise checklist. Keep the weekly schedule and history in Menu. Food and voice assistance remain future work.
+### Future ideas outside the recurring plan
+
 - **Adaptation** — Consider available time, location, equipment, experience, energy, recovery and limitations. A 30-minute gym plan can become a 10-minute hostel routine. Offer easier substitutions, shorter sessions, rest or a manageable restart. Never stack missed workouts as a penalty. Pause potentially affected exercises when pain or injury is reported. Do not diagnose.
 - **Guidance** — Include demonstrations, instructions, target muscles, sets, reps, rest timers, alternatives, replayable Telugu voice instructions and manual logging. Support comparison with previous performance for intermediate users. Retain completed sets and sessions when plans change.
 - **Food** — Accept text or speech about available food. Consider cost, preferences, allergies, hostel mess and home cooking. Avoid unsafe dieting advice, invented nutrition data and unsupported calorie claims.
@@ -28,27 +30,38 @@ Ask later about equipment, duration, limitations and injuries before relevant ex
 
 ## Home and appearance
 
-- Open on Today. The only bottom tabs are Today, Category and Timer. Category filters the shared library and Search opens it. Timer shares the current set rest clock. Notifications remain inactive.
+- Open on Today. The bottom tabs are Today, Food, Category and Timer. Food is a placeholder. Timer shares the current set rest clock. Search is available in Category only. Notifications are inactive.
+- Category browses the existing exercises offline. Search by exercise, muscle or equipment. Browse Chest, Back, Shoulders, Arms, Legs and Core under Muscle groups. Equipment offers Machines, Dumbbells, Barbells, Cables, Cardio and Bodyweight. Show an empty state where no exercise exists. Open instructions without changing the plan or logging activity.
 - The three-line icon opens Menu directly. Show the local day number and short month in the Today header. Refresh on date, clock and time zone changes and when returning to the app.
-- Tap the date to browse months. Tapping a day closes the calendar and shows that date on Home. Keep the choice across tabs and Menu, and reopen on its month. Dismissing without choosing leaves the date unchanged. A Today shortcut appears beside any other date and restores automatic local date updates. A fresh launch starts on today. This selection does not change saved data.
+- Tap the date to browse months. Tapping a day closes the calendar and selects that date on Home. For another date, link to history or the weekly plan without replacing today’s workout with another session. Keep the choice across tabs and Menu, and reopen on its month. Dismissing without choosing leaves the date unchanged. A Today shortcut appears beside any other date and restores automatic local date updates. A fresh launch starts on today. This selection does not change saved data.
 - Start in Light regardless of device theme. Keep existing explicit choices. Menu lists Fitness Profile and Appearance as separate destinations. Only the Appearance screen offers Light and Dark. Apply immediately and save locally across launches. Back returns to Menu. No setup theme controls.
+
+### Exercise library and guide
+
+Show category results and search matches in two columns. Open the shared read-only guide from Category, Today and Weekly plan. Show the exercise name, full-size approved still, Muscles worked with primary and supporting roles, equipment where useful, three to five numbered preparation steps with safety guidance, expandable mistake and correction pairs and a horizontal strip of same-pattern alternatives. Tap a muscle to learn where it is and how it helps. Hide difficulty on results, detail and alternatives. Keep internal levels, matching rules, workout targets and records. Alternatives open guides without editing the plan. Hide alternatives if no movement matches. Show dedicated illustrations for all muscle entries. Keep sources and review status internal. Exercise Detail has no separate form or review sections.
 
 ## Fitness Profile
 
 - Open Menu → Fitness Profile at any time after setup. About You holds age, height and weight. Fitness Goals holds goals and workout experience. Workout Routine holds locations and days per week.
 - Show saved answers immediately and “Not set” for each unanswered question. Reuse setup pickers, unit controls and choices. Only Other offers optional typing. A picker’s starting position is not an answer until Set is tapped.
 - Save individual changes automatically on the phone, even when other answers are missing. Setup, Menu and future personalization use one profile. Keep unknown values unknown. Not sure is an explicit answer, not a number of workout days.
-- On Today, show “Complete your fitness profile” only while any of the seven answers are missing and the reminder has not been dismissed. Open the same editor directly. Remember dismissal across launches. No popups or required completion.
+- On Today, show one link to Fitness Profile when the weekly plan needs setup. Ask health and planning questions inside Fitness Profile.
 
-## Offline personal trainer
+## Gym programs
 
-- Keep the original setup. Ask for missing planning and health information on Today. Edit under Fitness Profile → Training preferences & health. Adult age, activity, health answers, goal, experience, place, time, equipment and available weekdays are required. Body measurements never determine lifting resistance. A health concern stops personal recommendations and prompts professional guidance.
-- Show a preview before accepting the schedule. Keep three weeks locally, extend when less than a week remains and refresh upcoming plans after confirmed profile changes. Never stack missed sessions. Use the calendar for planned sessions and logs. Preserve partial work and require an explicit finish.
-- Use manageable full-body practice for beginners, full-body or upper/lower work for regular trainees and optional push/pull/legs scheduling for established advanced lifters. Choose by available days, experience, activity, equipment and records. Apply lighter work after difficulty or a gap. Allow optional load progression from repeated controlled performances only.
-- Show written coaching, original movement icons, limitations and source links. Exercise demos and professional review remain open. See [evidence notes](android/EVIDENCE.md) for the basis and limits of planning choices.
-- All workout data stays in private local storage without cloud backup. The future assistant can propose constrained actions. No provider calls, automated medical advice, nutrition or supplement features are part of this increment.
+- Keep Beginner, Intermediate and Advanced separate. Show the supplied exercise targets and weekly layouts as read-only previews. The owner confirmed that Beginner and Intermediate stay inactive until all days and blocks have approved prescriptions. Advanced stays inactive until its exact workouts are approved. Existing profile and dated records remain readable. An old generated week cannot start sessions under these rules.
+- Keep the four-day Beginner and Intermediate layouts on their specified weekdays. Accept availability preferences for three through six gym days. Do not create a new schedule by dropping or combining workouts. Unapproved availability layouts do not activate a program.
+- Use an eight-minute warm-up, up to 42 minutes of main work with rests and equipment transitions, up to five minutes of conditioning where approved, and a five-minute cool-down. Treat 60 minutes as the gym target. Show an estimate only for a complete session. Rest and recovery have no 60-minute requirement.
+- Keep exercise definitions, prescriptions and scheduling separate. Equipment and existing safety checks gate activation. Plans run entirely offline.
+- Swap two complete workouts this week or every week. Check nearby sessions for muscle recovery, including across weeks. Keep dated records intact and reject changes to started or finished workouts. The swap control appears when an approved active program has two eligible days.
+- Record the actual sets, reps and load, including skipped sets and partial workouts. Suggest a small future weight increase only after comparable sets meet the upper target with controlled form. Never change the load automatically.
+- Keep workout history and profile data in the same private local stores. No new provider, sign-in or Food feature.
 
-## Acceptance scenario
+### Workout history
+
+Use only saved checkmarks and logged sets. Count completed workouts, recorded minutes from timed exercises and distinct active dates across all months. A partial workout counts as activity. The store has no overall session duration. Do not use planned time or gaps between logs as actual time. Show a dash for activity without timed logs. Highlight activity on the month grid and show the selected date’s recorded exercises. Keep the calendar and an empty state when there are no records.
+
+## Future acceptance scenario (deferred)
 
 “I’m going out. Move today’s workout to my next available holiday.”
 
@@ -57,7 +70,7 @@ Ask later about equipment, duration, limitations and injuries before relevant ex
 3. Cancel leaves the plan intact. On confirmation recheck availability and session state. If another edit conflicts, refresh the proposal for review.
 4. Move only the selected planned session. Preserve past logs and in-progress work. Verify the saved result before reporting success. Retrying must not duplicate a session. If saving fails, show the actual state and a recovery action.
 
-## AI priorities
+## Future AI priorities (deferred)
 
 Target Saaras for Telugu and mixed-language speech recognition, Sarvam 105B for intent, adaptation, scheduling and food guidance, and Bulbul for Telugu responses and instructions. Validate structured actions. No direct model access to database writes. Additional services need a demonstrated purpose. API availability and contracts remain unverified.
 

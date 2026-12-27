@@ -1,5 +1,15 @@
 # Project status
 
+## Workout engine upgrade · 27 December 2026
+
+- Keep all three programs in preview. Beginner and Intermediate await complete day and session-block prescriptions. Advanced awaits exact exercises, sets, reps and rest. Only the supplied weekday layouts and known targets are shown. Three-, five- and six-gym-day schedules still need separate approval. Existing rests appear where available. The four newly prescribed lifts still need an approved rest period.
+- Keep the 23 existing exercises and add 12 guides. Reuse the existing muscle atlas. New exercises use a generic mark until their individual thumbnails and demonstrations are approved. The guides use standard exercise variants and still await professional review. Technique references were checked on 27 December 2026. See [ACE exercise library](https://www.acefitness.org/resources/everyone/exercise-library/), [NSCA training manual](https://www.nsca.com/contentassets/de9aebfe7a7340b69217b99bb13862a7/basics_of_strength_and_conditioning_manual.pdf), and [Mayo Clinic strength-training guide](https://cancereducation.mayoclinic.org/wp-content/uploads/2019/10/mc2972.pdf).
+- The session estimate accounts for working sets, rest and transitions. There is no 60-minute promise on incomplete or recovery days. Workout swaps move complete prescriptions and preserve dated records. The swap and progression controls require an active approved program. Automated fixtures cover those rules. No provider calls or changes to stored profile fields.
+
+- Automated debug checks: all 30 passed, including exact plan targets, activation restrictions, three- through six-day availability, time estimates, equipment, swaps, history, lower performance, skipped sets, progression, journal migration, and Light and Dark screen simulations.
+- Physical Android: installed Fitness 0.2 over the existing main app and matched the profile and workout file states before and after launch. Checked all four tabs, Weekly Plan activation, Workout history entry, the two new Barbells results, and the missing-image placeholder. Used the existing app and kept the owner's profile and workout answers.
+- Signed release: Fitness 0.2 (2), release/Fitness-0.2-release.apk. All 30 release tests and release lint passed. Verified app ID, APK alignment and the original release certificate with v2 and v3 signatures. SHA-256 `f884ab7cbc529c2535413586492f228112ae8501f9cf18267623961bbcee96c0`. The phone ran the debug variant.
+
 ## Foundation completed
 
 - Inspected the initially empty HIT THE GYM folder. Created a local Git repository, ignore rules, four project documents and empty android/ and backend/ directories.

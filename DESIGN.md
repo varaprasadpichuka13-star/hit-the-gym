@@ -31,7 +31,7 @@ Sideby defines a light theme. The initial blue-grey dark proposal above was reje
 
 - ui/Motion.kt uses 70 ms press to 96% scale, 160 ms release and state feedback, 220 ms fade and 8 dp entry with linear-out slow-in easing. Respect disabled animation. Tour examples run for six seconds with a static alternative.
 - MainActivity.kt uses a safe, scrollable step with Back, numeric progress, Skip tour and one main action. Language appears on the first lesson, voice practice at the end. Steps enter horizontally by 16 dp according to direction. For fitness, replace the lessons with editable questions and request microphone access only on voice use.
-- Sideby uses three equal bottom destinations, 60 dp minimum height, icon and label, top divider and a 32 × 3 dp indicator moving over 240 ms. Secondary routes use a drawer or sheet. Back cancels recording or dismisses the drawer before leaving a destination. Use Today, Category and Timer with the sliding indicator and safe bottom inset.
+- Sideby uses three equal bottom destinations, 60 dp minimum height, icon and label, top divider and a 32 × 3 dp indicator moving over 240 ms. Secondary routes use a drawer or sheet. Back cancels recording or dismisses the drawer before leaving a destination. Use the approved bottom tabs with the sliding indicator and safe bottom inset.
 
 ## Proposed token structure
 
@@ -48,7 +48,7 @@ Use the reference as the starting point for these semantic roles.
 ## Proposed reusable patterns
 
 - **Question step** — Four progress segments, Skip and one main action. On About You, Goals and Routine, show missing answers above the main button after an incomplete attempt. Update the message as answers change and hide it when complete. Keep Skip available. Back restores answers. Keep content scrollable on smaller phones. Theme switching is exclusive to Menu → Appearance.
-- **Today** — Lead with session name and duration, then Start, Change and Reschedule. For a rest day show the next planned session. For no plan offer setup. Keep completed activity visible without pressuring the user to do more.
+- **Today** — Keep the current day's exercise checklist, with rest beside reps. Show only Rest day on a day off. If planning is incomplete, link to Fitness Profile.
 - **Change preview** — One compact panel showing current and proposed dates or workout details. Confirm once, disable duplicate submissions, allow cancellation and show a recoverable error if needed.
 - **Guided exercise** — Demonstration, concise cue, sets and reps, rest countdown, replay, alternative and manual logging. Keep the current set visible when audio fails.
 - **Voice and text input** — Distinguish listening, processing, review and failure. Keep typing available when microphone access is denied. Use a visible stop control.
@@ -57,10 +57,17 @@ Before accepting UI, check both themes, restart persistence, narrow screens, lar
 
 ### Trainer surfaces
 
-- Keep Today, Category and Timer. Use the same local date for the calendar, recovery day, planned session and history. Show primary work first, a slim animated bar with actual set counts, and compact expandable controls for changes, weekly totals and history.
+Keep the existing Menu and Back headers. Weekly plan has a single local seven-day strip with short weekday names, dates, dumbbells for training, moons for rest, and a filled selection. Select today when scheduled or the next training weekday. Show one exercise list with approved exercise WebPs, names and targets. Keep the existing Start control only on the current training day. Do not repeat the session below.
+
+Workout history shows three compact totals, a month grid with a dot for activity and a separate filled date selection. Show the selected date’s actual work below the grid. A checked exercise without set logs is labelled “Checked off”. A dash means time is unavailable. Use 160 ms color and content transitions, theme colors, 20 dp gutters and quiet dividers.
+
+Today leads with the workout name, estimated time, exercise completion bar and checkboxes. Exercise rows still open instructions. Menu holds the weekly routine and history. Setup questions live in Fitness Profile and the existing starting flow.
+
+- Keep Today, Food, Category and Timer. Category pairs Menu with a search field. Use two compact three-column grids with short labels, falling back to two columns for narrow layouts or larger text. Use the 12 dedicated category images, including Barbells. Keep future thumbnails and motion assets keyed by category name or exercise ID. Fade between grid and results over 160 ms. Back restores the previous view. Use the local date for Today. A different calendar selection links to the weekly plan or history. Show historical exercises read-only within history. Show exercise completion on Today and actual set counts in guided sessions.
 - Present missing health questions one at a time. Keep health and equipment editing together under Fitness Profile. Pair safety color with clear written instructions.
-- Reuse the same movement row in the plan and searchable library. Original single-color movement icons identify patterns. A check and text identify completed exercises. Label unavailable demos and pending review. Use a single detail page with setup, movement, mistakes, alternatives and expandable evidence links.
-- Keep manual inputs separate from suggested reps and past loads. Use the shared rest clock on Today and Timer. Countdown expiry never logs a set or advances the workout. Preview changes before confirmation.
+- Keep the main Category grids unchanged. Pair result tiles in two equal columns with 20 dp gutters. Fit the approved illustrations on contrasting neutral surfaces. Wrap exercise names without truncation and align paired captions. Keep workout rows compact.
+- Use the exercise name in the Back header. Lead with the full-resolution approved PNG, then Muscles worked, equipment and any workout target. Use dedicated muscle WebPs, never exercise demonstrations. Fit whole cards across the available width, with a range indicator and horizontal snapping for overflow. Label primary and supporting muscles and open location and function in a bottom sheet. Show a short location caption on each card. Omit difficulty from results, detail and alternatives. Use sage numbered Before you start instructions with inline safety guidance. Keep the Common mistakes disclosure. Pair each red cross with a green check and separate pairs with fine rules. Show Alternative exercises in a horizontal row only when available. Retain records. Keep form text for guided training and sources for internal review only. The media slot supports a future looping player with slow motion and fullscreen. Keep stills free of playback controls.
+- Keep manual inputs separate from suggested reps and past loads. Use the shared rest clock on Today and Timer. Countdown expiry never logs a set or advances the workout. Confirm an explicit request for a new weekly plan. Profile edits save automatically.
 
 The date has a 48 dp minimum tap height. Open a rounded calendar sheet with one month, local week order, quiet weekday labels and two outline arrows. Fill the selected day and outline today when different. Use the full day cell as the tap target. Selecting closes the sheet. Back, swipe down or tap outside cancels browsing. Show a compact Today action next to the header date only when away from today.
 
@@ -68,6 +75,13 @@ Menu uses matching 60 dp minimum rows with trailing chevrons for Fitness Profile
 
 ### Compact setup choices
 
-Fitness Profile uses the same controls in three vertically scrolling sections below a fixed Back header. Show “Not set” in empty measurement rows and above unanswered choice groups. On Today use a compact neutral reminder with a separate 48 dp dismiss target.
+Follow [Fitness visual guidelines](FITNESS_VISUALS.md) for every fitness image and animation. Use the approved local WebPs in Category, weekly plans and exercise rows. Fit without cropping on rounded theme surfaces. Lift dark thumbnail backgrounds to keep equipment visible. No animations approved.
+
+Fitness Profile uses the same controls in vertically scrolling sections below a fixed Back header. Show “Not set” in empty measurement rows and above unanswered choice groups. On Today use one compact setup action when a weekly plan is unavailable.
 
 Goals, experience, locations and weekly preferences use text-sized outlined choices with the page background, 14/20 regular labels, 12 dp horizontal padding and 36 dp default visible height. Wrap onto another row as needed. Retain at least 48 dp touch targets, clear selected colors and the approved About You layout.
+
+
+## Gym program upgrade
+
+Use the existing Today checklist, Weekly Plan calendar, exercise guide, shared theme and Timer. Keep Food as a placeholder tab. Show an inactive program's weekly preview, supplied targets and pending details. Show actual estimated minutes and completion status only where a complete workout exists. Keep rest and recovery labels short. Use a generic mark for exercises without approved thumbnails and show an image-pending state in their guides. Use the shared confirmation dialog for workout swaps and skipped sets.
