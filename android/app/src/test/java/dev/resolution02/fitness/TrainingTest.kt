@@ -52,6 +52,15 @@ class TrainingTest {
         }
     }
 
+    @Test fun savedWorkoutCannotBypassEquipmentAndProfileSettings() {
+        val incline = workout.copy(tasks = listOf(Task("incline_dumbbell_press", 2, 8, 10, 120)))
+        val journal = Journal(screen)
+        assertTrue(journal.compatibleWorkout(profile, incline))
+        assertFalse(journal.copy(screen = screen.copy(gear = setOf(Gear.Bells))).compatibleWorkout(profile, incline))
+        assertFalse(journal.compatibleWorkout(profile.copy(experience = Experience.Advanced), incline))
+        assertFalse(journal.compatibleWorkout(profile.copy(locations = setOf(Location.Home)), incline))
+    }
+
     @Test fun completionAndClockControlsDoNotChangeTargets() {
         val timed = workout.copy(tasks = workout.tasks.take(1))
         val journal = Journal(screen, weekly = listOf(timed)).train(TrainerAction.Start)

@@ -134,7 +134,7 @@ fun WeeklyPlan(c: Trainer, setup: () -> Unit) {
                     MovementRow(task.exercise, task.instructions + status) { c.open(task.id, date) }
                 }
                 if (date == c.today && c.j.active == null && workout.phase == Phase.Planned &&
-                    workout.tasks.none { it.checked }) Start(c, workout)
+                    workout.tasks.none { it.checked } && c.j.compatibleWorkout(c.p, workout)) Start(c, workout)
             } else if (!c.eligible) {
                 draft?.pending?.let { Hint(it) }
                 if (draft?.session == true) {
@@ -147,6 +147,44 @@ fun WeeklyPlan(c: Trainer, setup: () -> Unit) {
             }
         }
     }
+    if (c.eligible && c.j.active == null) {
+        val choices = week.filter { date ->
+            date >= c.today && weekly[date]?.let { !it.hasProgress && c.j.compatibleWorkout(c.p, it) } == true
+        }
+        if (choices.size >= 2) SwapWorkoutDays(c, choices, weekly)
+    }
+}
+
+@Composable
+private fun SwapWorkoutDays(c: Trainer, dates: List<LocalDate>, week: Map<LocalDate, Workout?>) {
+    var open by rememberSaveable { mutableStateOf(false) }
+    Link("Swap Workout Days") { open = true }
+    if (!open) return
+    var first by rememberSaveable { mutableStateOf<LocalDate?>(null) }
+    var second by rememberSaveable { mutableStateOf<LocalDate?>(null) }
+    var scope by rememberSaveable { mutableStateOf(SwapScope.ThisWeek) }
+    val a = dates.firstOrNull { it == first }
+    val b = dates.firstOrNull { it == second && it != a }
+    val issue = if (a != null && b != null) c.j.swapIssue(a, b, c.today, scope) else null
+    val label: (LocalDate) -> String = { "${it.short()} · ${week[it]?.title.orEmpty()}" }
+    AlertDialog(onDismissRequest = { open = false }, title = { Text("Swap Workout Days") }, text = {
+        Column(Modifier.verticalScroll(rememberScrollState())) {
+            Label("First workout")
+            ChoiceGroup(dates, setOfNotNull(a), label) { first = it }
+            if (a != null) {
+                Label("Second workout")
+                ChoiceGroup(dates - a, setOfNotNull(b), label) { second = it }
+            }
+            ChoiceGroup(SwapScope.entries, setOf(scope),
+                { if (it == SwapScope.ThisWeek) "This week only" else "Every week" }) { scope = it }
+            issue?.let { Hint(it, true) }
+        }
+    }, confirmButton = {
+        TextButton(enabled = a != null && b != null && issue == null, onClick = {
+            c.act(TrainerAction.Swap(requireNotNull(b), scope), requireNotNull(a))
+            open = false
+        }) { Text("Confirm swap") }
+    }, dismissButton = { TextButton(onClick = { open = false }) { Text("Cancel") } })
 }
 
 @Composable

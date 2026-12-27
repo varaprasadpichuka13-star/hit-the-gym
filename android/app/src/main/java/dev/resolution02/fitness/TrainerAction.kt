@@ -30,6 +30,7 @@ enum class ClockOp { Start, Pause, Reset, More, Less }
 sealed interface TrainerAction {
     data object Generate : TrainerAction
     data class Check(val index: Int, val checked: Boolean) : TrainerAction
+    data class Swap(val other: LocalDate, val scope: SwapScope) : TrainerAction
     data object Start : TrainerAction
     data object Pause : TrainerAction
     data object Next : TrainerAction
@@ -43,7 +44,7 @@ sealed interface TrainerAction {
 data class Proposal(val revision: Long, val source: LocalDate, val action: TrainerAction, val day: LocalDate)
 
 private fun Journal.save(w: Workout, change: String? = null) = copy(
-    sessions = (sessions.filterNot { it.date == w.date } + listOfNotNull(w.takeIf { it.hasProgress }))
+    sessions = (sessions.filterNot { it.date == w.date } + listOfNotNull(w.takeIf { it.hasProgress || it.edits.isNotEmpty() }))
         .sortedBy { it.date },
     changes = if (change == null) changes else changes + "${w.date} · $change"
 )
@@ -71,6 +72,13 @@ fun Journal.applyConfirmed(p: Profile, request: Proposal, today: LocalDate, now:
             changes = halted.changes + "$today · Pain or discomfort")
     }
     if (a == TrainerAction.Generate) return generate(p, today)
+    if (a is TrainerAction.Swap) {
+        require(matches(p))
+        require(listOf(request.source, a.other).all { date ->
+            on(date)?.let { compatibleWorkout(p, it) } == true
+        })
+        return swap(request.source, a.other, today, a.scope)
+    }
     val w = requireNotNull(on(request.source))
     if (a == TrainerAction.Finish) {
         require(w.ongoing)
@@ -84,7 +92,7 @@ fun Journal.applyConfirmed(p: Profile, request: Proposal, today: LocalDate, now:
         require(w.phase == Phase.Active)
         return save(w.copy(phase = Phase.Paused)).copy(clock = clock.control(ClockOp.Pause, now))
     }
-    require(matches(p) && w.date == today)
+    require(matches(p) && w.date == today && compatibleWorkout(p, w))
     require(active == null || active == w)
     return applyWorkoutAction(w, a, now)
 }

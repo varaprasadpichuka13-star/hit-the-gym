@@ -114,6 +114,12 @@ data class Journal(
     fun matches(p: Profile) = weekly.isNotEmpty() && weekly.all { it.level == p.experience } &&
         canActivate(p) && signature == programSignature(p)
 
+    internal fun compatibleWorkout(p: Profile, workout: Workout): Boolean {
+        val equipment = screen.available(p)
+        return workout.level == p.experience && workout.site == screen.site(p) &&
+            workout.tasks.all { equipment.containsAll(it.exercise.requiredGear) }
+    }
+
     // Dated logs and one-week swaps take priority over the repeating template.
     fun on(date: LocalDate): Workout? = sessions.singleOrNull { it.date == date }
         ?: weekly.firstOrNull { it.date.dayOfWeek == date.dayOfWeek }?.copy(date = date)

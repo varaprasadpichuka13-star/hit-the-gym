@@ -84,4 +84,33 @@ class WeeklyStructureTest {
 
     private fun workout(date: LocalDate, split: Split, task: Task) =
         Workout(date, split, Experience.Intermediate, Goal.Strength, Location.Gym, screen.gear, 60, listOf(task))
+
+    @Test fun swapLifetimeAndCompletedHistoryPreserveWholeWorkouts() {
+        val a = workout(monday, Split.Upper, Task("row", 3, 8, 12, 90))
+        val b = workout(monday.plusDays(4), Split.Lower, Task("leg", 2, 10, 12, 120))
+        val completed = a.copy(date = monday.minusDays(5), phase = Phase.Completed,
+            tasks = listOf(a.current.copy(logs = List(3) { Attempt(12, 20.0, null, Effort.Good, true, it.toLong()) })))
+        val original = Journal(sessions = listOf(completed), weekly = listOf(a, b))
+        val once = original.swap(a.date, b.date, monday, SwapScope.ThisWeek)
+        assertEquals(b.tasks, once.on(a.date)!!.tasks)
+        assertEquals(a.tasks, once.on(b.date)!!.tasks)
+        assertEquals(a.tasks, once.on(a.date.plusWeeks(1))!!.tasks)
+        assertEquals(completed, once.on(completed.date))
+        val recurring = original.swap(a.date, b.date, monday, SwapScope.EveryWeek)
+        assertEquals(b.tasks, recurring.on(a.date.plusWeeks(1))!!.tasks)
+        assertEquals(a.tasks, recurring.on(b.date.plusWeeks(1))!!.tasks)
+        assertEquals(listOf(completed), recurring.sessions)
+        assertNotNull(original.swapIssue(completed.date, a.date, monday, SwapScope.ThisWeek))
+        val finishedToday = original.copy(sessions = listOf(completed.copy(date = a.date)))
+        assertNotNull(finishedToday.swapIssue(a.date, b.date, monday, SwapScope.ThisWeek))
+    }
+
+    @Test fun swapsRejectAdjacentStressEvenAcrossWeeks() {
+        val a = workout(monday, Split.Lower, Task("leg", 2, 10, 12, 120))
+        val b = workout(monday.plusDays(2), Split.Upper, Task("row", 3, 8, 12, 90))
+        val c = workout(monday.plusDays(6), Split.Upper, Task("floor", 2, 8, 12, 90))
+        val journal = Journal(weekly = listOf(a, b, c))
+        assertNotNull(journal.swapIssue(a.date, b.date, monday, SwapScope.ThisWeek))
+        assertNotNull(journal.swapIssue(a.date, b.date, monday, SwapScope.EveryWeek))
+    }
 }

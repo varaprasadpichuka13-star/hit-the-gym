@@ -172,7 +172,7 @@ fun Prepare(c: Trainer) {
 fun TodayPage(c: Trainer, setup: () -> Unit, weekly: () -> Unit) {
     val date = c.today
     val active = c.j.active
-    if (active != null && (active.date != c.today || !c.eligible)) {
+    if (active != null && (active.date != c.today || !c.eligible || !c.j.compatibleWorkout(c.p, active))) {
         Heading("Workout on hold")
         Hint(c.j.screen.warning(c.p) ?: "Save your progress before planning again.", true)
         Finish(c, active)
@@ -201,7 +201,11 @@ fun TodayPage(c: Trainer, setup: () -> Unit, weekly: () -> Unit) {
         Heading(gymProgram(c.p.experience)?.days?.get(date.dayOfWeek)?.takeUnless { it.session }?.title ?: "Rest day")
         return
     }
-    if (workout.ongoing) Guide(c, workout) else WorkoutChecklist(c, workout, editable = true)
+    val compatible = c.j.compatibleWorkout(c.p, workout)
+    if (!compatible && workout.phase == Phase.Planned) {
+        Hint("This saved workout needs different equipment or profile settings.")
+    }
+    if (workout.ongoing) Guide(c, workout) else WorkoutChecklist(c, workout, editable = compatible)
 }
 
 @Composable
