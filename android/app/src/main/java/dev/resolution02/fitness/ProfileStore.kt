@@ -26,6 +26,7 @@ private val experience = stringPreferencesKey("experience")
 private val places = stringSetPreferencesKey("places")
 private val placeText = stringPreferencesKey("place_other")
 private val days = intPreferencesKey("days")
+private val workoutMinutes = intPreferencesKey("workout_minutes")
 
 fun Preferences.readProfile() = Profile(
     profileReminderDismissed = this[dismissed] ?: false,
@@ -36,7 +37,7 @@ fun Preferences.readProfile() = Profile(
     goalText = this[goalText].orEmpty(),
     experience = this[experience]?.let(Experience::valueOf),
     locations = this[places].orEmpty().mapTo(mutableSetOf(), Location::valueOf),
-    placeText = this[placeText].orEmpty(), days = this[days]
+    placeText = this[placeText].orEmpty(), days = this[days], workoutMinutes = this[workoutMinutes]
 )
 
 fun MutablePreferences.writeProfile(p: Profile) {
@@ -58,6 +59,7 @@ fun MutablePreferences.writeProfile(p: Profile) {
     this[places] = p.locations.map { it.name }.toSet()
     put(placeText, p.placeText.takeIf { Location.Other in p.locations && it.isNotBlank() })
     put(days, p.days)
+    put(workoutMinutes, p.workoutMinutes)
 }
 
 class FitnessApplication : Application() {

@@ -23,9 +23,9 @@ import androidx.lifecycle.*
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
-private val tabs = listOf(Symbol.Today, Symbol.Category, Symbol.Timer)
+private val tabs = listOf(Symbol.Today, Symbol.Food, Symbol.Category, Symbol.Timer)
 private enum class MenuPage(val title: String) {
-    Profile("Fitness Profile"), Appearance("Appearance")
+    Profile("Fitness Profile"), Weekly("Weekly plan"), History("Workout history"), Appearance("Appearance")
 }
 
 @Composable
@@ -34,14 +34,15 @@ fun Home(p: Profile, change: Change, store: JournalStore) {
     val problem by store.problem.collectAsState()
     val saving by store.busy.collectAsState()
     val date = localDay()
-    var search by rememberSaveable { mutableStateOf(false) }
     var detail by rememberSaveable { mutableStateOf<String?>(null) }
     var source by rememberSaveable { mutableStateOf<LocalDate?>(null) }
     var tab by rememberSaveable { mutableStateOf(Symbol.Today) }
     var picked by rememberSaveable { mutableStateOf<LocalDate?>(null) }
     var menuOpen by rememberSaveable { mutableStateOf(false) }
     var page by rememberSaveable { mutableStateOf<MenuPage?>(null) }
+    var record by rememberSaveable { mutableStateOf<LocalDate?>(null) }
     val pages = rememberSaveableStateHolder()
+    val weeklyScroll = rememberSaveable(page, saver = ScrollState.Saver) { ScrollState(0) }
     val j = journal
     if (problem != null) AlertDialog(onDismissRequest = {}, title = { Text("Check your workout") },
         text = { Text(problem.orEmpty()) }, confirmButton = {
@@ -51,50 +52,84 @@ fun Home(p: Profile, change: Change, store: JournalStore) {
         CircularProgressIndicator()
         return
     }
-    val trainer = Trainer(p, j, date, store, change, { id, day -> detail = id; source = day },
+    var trail by rememberSaveable { mutableStateOf(emptyList<String>()) }
+    fun backFromExercise() {
+        detail = trail.lastOrNull()
+        trail = trail.dropLast(1)
+    }
+    val trainer = Trainer(p, j, date, store, change, { id, day ->
+        detail?.let { trail = trail + it }
+        detail = id
+        source = day
+    },
         { picked = it; tab = Symbol.Today })
+    LaunchedEffect(page) {
+        if (page == null) pages.removeState(MenuPage.Weekly.name)
+    }
     TimerSignal(j.clock)
-    LaunchedEffect(j.through, date, menuOpen, j.signature, j.active?.date, saving) {
-        if (!saving && !menuOpen && j.screen.ready(p) && j.signature == j.screen.key(p) &&
-            j.active == null && (j.through?.isBefore(date.plusDays(7)) == true || j.needsReturnCheck(date)))
-            trainer.act(TrainerAction.Generate)
+    // Wait until profile editing ends so multiple changes produce one saved week.
+    LaunchedEffect(page, p, j, saving, problem, date) {
+        if (page != MenuPage.Profile && !saving && problem == null && j.active == null &&
+            j.canActivate(p) && !trainer.eligible) trainer.act(TrainerAction.Generate)
     }
     BackHandler(detail != null || page != null || menuOpen || tab != Symbol.Today) {
         when {
-            detail != null -> detail = null
-            page != null -> page = null
+            detail != null -> backFromExercise()
+            page != null -> { record = null; page = null }
             menuOpen -> menuOpen = false
             else -> tab = Symbol.Today
         }
     }
     Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
         if (detail != null) {
-            ExercisePage(trainer, library.getValue(detail!!), source?.let(j::on)) { detail = null }
+            val workout = source?.let(j::on)
+            key(detail) { ExercisePage(trainer, library.getValue(detail!!), workout, ::backFromExercise) }
         } else if (page == MenuPage.Profile) {
             FitnessProfile(p, change, trainer) { page = null }
+        } else if (page == MenuPage.Weekly || page == MenuPage.History) {
+            Column(Modifier.widthIn(max = 560.dp).fillMaxSize()) {
+                PageHeader(page!!.title) { record = null; page = null }
+                key(page) {
+                    val scroll = if (page == MenuPage.Weekly) weeklyScroll else rememberScrollState()
+                    Column(Modifier.weight(1f).verticalScroll(scroll)
+                        .padding(horizontal = 20.dp, vertical = 8.dp)) {
+                        if (page == MenuPage.Weekly) pages.SaveableStateProvider(MenuPage.Weekly.name) {
+                            WeeklyPlan(trainer) { page = MenuPage.Profile }
+                        }
+                        else History(trainer, record)
+                    }
+                }
+            }
         } else if (page == MenuPage.Appearance) {
             Appearance(p.dark == true, { change(p.copy(dark = it)) }) { page = null }
         } else if (menuOpen) {
             MenuScreen({ page = it }) { menuOpen = false }
         } else {
-            Header(tab == Symbol.Today, date, picked, { picked = it }, {
-                tab = Symbol.Category
-                search = !search
-            }) { menuOpen = true }
+            if (tab != Symbol.Category) Header(tab == Symbol.Today, date, picked, { picked = it }) { menuOpen = true }
             Box(Modifier.weight(1f).widthIn(max = 560.dp).fillMaxWidth()) {
                 pages.SaveableStateProvider(tab.name) {
                     when (tab) {
-                        Symbol.Category -> Catalogue(trainer, search)
+                        Symbol.Category -> Catalogue(trainer) { menuOpen = true }
+                        Symbol.Food -> ScrollPage { Heading("Food") }
                         Symbol.Timer -> ScrollPage { TimerPage(trainer) }
-                        else -> key(picked, j.active?.index, j.active?.phase, j.clock.restSince) {
+                        else -> key(date, picked, j.active?.index, j.active?.phase, j.clock.restSince) {
                             ScrollPage {
-                                TodayPage(trainer, picked ?: date)
-                                if (p.showProfileReminder) {
-                                    Spacer(Modifier.height(16.dp))
-                                    ProfileReminder({ page = MenuPage.Profile }) {
-                                        change(p.copy(profileReminderDismissed = true))
+                                val selected = picked
+                                if (selected != null && selected != date) {
+                                    // Calendar browsing never substitutes a different session for today's checklist.
+                                    val past = selected < date
+                                    Link(if (past) "Workout history" else "Weekly plan") {
+                                        menuOpen = true
+                                        page = if (past) MenuPage.History else MenuPage.Weekly
+                                        record = selected.takeIf { past }
                                     }
-                                }
+                                } else TodayPage(trainer, {
+                                    menuOpen = true
+                                    page = MenuPage.Profile
+                                }, {
+                                    menuOpen = true
+                                    page = MenuPage.Weekly
+                                })
                             }
                         }
                     }
@@ -107,14 +142,14 @@ fun Home(p: Profile, change: Change, store: JournalStore) {
 
 @Composable
 private fun Header(showDate: Boolean, date: LocalDate, picked: LocalDate?, select: (LocalDate?) -> Unit,
-                   search: () -> Unit, openMenu: () -> Unit) {
+                   openMenu: () -> Unit) {
     Row(Modifier.widthIn(max = 560.dp).fillMaxWidth().heightIn(min = 64.dp).padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically) {
         IconButton(onClick = openMenu) { Glyph(Symbol.Menu) }
         Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
             if (showDate) DateHeading(date, picked, select)
         }
-        IconButton(onClick = search) { Glyph(Symbol.Search) }
+        IconButton(enabled = false, onClick = {}) { Glyph(Symbol.Search, colors.onSurfaceVariant) }
         IconButton(enabled = false, onClick = {}) { Glyph(Symbol.Notifications, colors.onSurfaceVariant) }
     }
 }
@@ -200,16 +235,6 @@ private fun BottomTabs(active: Symbol, select: (Symbol) -> Unit) {
 }
 
 @Composable
-private fun ProfileReminder(open: () -> Unit, dismiss: () -> Unit) {
-    Row(Modifier.fillMaxWidth().clip(corner).background(colors.surfaceVariant)
-        .clickable(role = Role.Button, onClick = open).heightIn(min = 56.dp).padding(start = 16.dp),
-        verticalAlignment = Alignment.CenterVertically) {
-        Text("Complete your fitness profile", Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
-        IconButton(onClick = dismiss) { Glyph(Symbol.Dismiss, colors.onSurfaceVariant) }
-    }
-}
-
-@Composable
 fun PageHeader(title: String, back: () -> Unit) {
     Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically) {
@@ -223,11 +248,12 @@ private fun FitnessProfile(p: Profile, change: Change, trainer: Trainer, back: (
     Column(Modifier.widthIn(max = 560.dp).fillMaxSize()) {
         PageHeader(MenuPage.Profile.title, back)
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(20.dp)) {
+            if (!trainer.eligible && trainer.j.active == null) Prepare(trainer)
             Measurements(p, change)
             HorizontalDivider(Modifier.padding(vertical = 20.dp), color = colors.outline)
             Goals(p, change)
             HorizontalDivider(Modifier.padding(vertical = 24.dp), color = colors.outline)
-            Routine(p, change)
+            Routine(p, change, trainer.j.screen.minutes, showTime = trainer.j.screen.time(p) != null || trainer.eligible)
             HorizontalDivider(Modifier.padding(vertical = 20.dp), color = colors.outline)
             Expand("Training preferences & health") { ScreeningFields(trainer, all = true) }
         }

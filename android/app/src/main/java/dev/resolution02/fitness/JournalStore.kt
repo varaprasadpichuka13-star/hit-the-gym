@@ -32,25 +32,27 @@ private fun JSONObject.strings(key: String) = getJSONArray(key).let { a -> List(
 private fun JSONObject.equipment() = strings("gear").mapTo(mutableSetOf(), Gear::valueOf)
 
 internal fun Journal.encode(): String = obj("version" to 1, "revision" to revision, "signature" to signature,
-    "through" to through, "changes" to changes,
+    "alternate" to alternate, "changes" to changes,
     "screen" to with(screen) { obj("activity" to activity, "gear" to gear.map { it.name },
         "minutes" to minutes, "place" to place, "days" to days.map { it.name },
         "goal" to emphasis, "checked" to checked,
         "flags" to flags.map { obj("id" to it.key, "answer" to it.value) }) },
     "timer" to with(clock) { obj("seconds" to seconds, "left" to left, "wall" to start?.wall,
         "elapsed" to start?.elapsed, "since" to restSince) },
-    "sessions" to sessions.map { w ->
+    "sessions" to sessions.map(::encodeWorkout), "weekly" to weekly.map(::encodeWorkout)).toString()
+
+private fun encodeWorkout(w: Workout) =
         obj("day" to w.date, "split" to w.split, "level" to w.level, "goal" to w.goal, "site" to w.site,
             "gear" to w.gear.map { it.name }, "budget" to w.budget, "phase" to w.phase, "light" to w.light,
             "index" to w.index, "edits" to w.edits, "ready" to w.readiness,
+            "title" to w.plannedTitle, "estimate" to w.estimated,
             "tasks" to w.tasks.map { t ->
                 obj("id" to t.id, "sets" to t.sets, "low" to t.low, "high" to t.high, "rest" to t.rest,
-                    "skip" to t.skipped, "logs" to t.logs.map {
+                    "skip" to t.skipped, "checked" to t.checked, "per_side" to t.perSide, "block" to t.block, "logs" to t.logs.map {
                         obj("count" to it.count, "kg" to it.kg, "band" to it.band, "effort" to it.effort,
                             "form" to it.controlled, "at" to it.at, "rest" to it.restSeconds)
                     })
             })
-    }).toString()
 
 internal fun decode(raw: String): Journal = with(JSONObject(raw)) {
     require(getInt("version") == 1)
@@ -64,7 +66,18 @@ internal fun decode(raw: String): Journal = with(JSONObject(raw)) {
         Countdown(getInt("seconds"), getLong("left"), str("wall")?.let { Tick(it.toLong(), getLong("elapsed")) },
             str("since")?.toLong())
     }
-    val days = list("sessions") { w ->
+    val days = list("sessions", ::decodeWorkout)
+    require(days.distinctBy { it.date }.size == days.size && days.count { it.ongoing } <= 1)
+    // Older versions pre-filled three weeks. Retain records, earlier dates and explicit edits.
+    val today = LocalDate.now()
+    val records = if (!has("through")) days else days.filter {
+        it.date < today || it.hasProgress || it.edits.isNotEmpty()
+    }
+    Journal(s, records, getString("signature"), strings("changes"), timer, getLong("revision"),
+        if (has("weekly")) list("weekly", ::decodeWorkout) else emptyList(), optBoolean("alternate"))
+}
+
+private fun decodeWorkout(w: JSONObject): Workout {
         val tasks = w.list("tasks") { t ->
             val logs = t.list("logs") {
                 Attempt(it.getInt("count"), it.str("kg")?.toDouble(), it.str("band"),
@@ -72,17 +85,13 @@ internal fun decode(raw: String): Journal = with(JSONObject(raw)) {
                     it.getLong("at"), it.str("rest")?.toLong())
             }
             Task(library.getValue(t.getString("id")).id, t.getInt("sets"), t.getInt("low"),
-                t.getInt("high"), t.getInt("rest"), logs, t.getBoolean("skip"))
+                t.getInt("high"), t.getInt("rest"), logs, t.getBoolean("skip"), t.optBoolean("checked"), t.optBoolean("per_side"), t.str("block")?.let(SessionBlock::valueOf))
         }
-        Workout(LocalDate.parse(w.getString("day")), Split.valueOf(w.getString("split")),
+        return Workout(LocalDate.parse(w.getString("day")), Split.valueOf(w.getString("split")),
             Experience.valueOf(w.getString("level")), Goal.valueOf(w.getString("goal")),
             Location.valueOf(w.getString("site")), w.equipment(), w.getInt("budget"), tasks,
             Phase.valueOf(w.getString("phase")), w.getBoolean("light"), w.getInt("index"),
-            w.strings("edits"), w.str("ready")).also { require(it.index in tasks.indices) }
-    }
-    require(days.distinctBy { it.date }.size == days.size && days.count { it.ongoing } <= 1)
-    Journal(s, days, getString("signature"), str("through")?.let(LocalDate::parse), strings("changes"),
-        timer, getLong("revision"))
+            w.strings("edits"), w.str("ready"), w.str("title"), w.optBoolean("estimate")).also { require(it.index in tasks.indices) }
 }
 
 private val journalKey = stringPreferencesKey("journal_v1")

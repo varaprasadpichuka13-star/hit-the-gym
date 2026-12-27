@@ -22,7 +22,8 @@ data class Profile(
     val experience: Experience? = null,
     val locations: Set<Location> = emptySet(),
     val placeText: String = "",
-    val days: Int? = null // 0 means explicitly unsure, null means unanswered
+    val days: Int? = null, // 0 means explicitly unsure, null means unanswered
+    val workoutMinutes: Int? = null
 ) {
     val completed get() = step == Step.Home
     val showProfileReminder get() = completed && !profileReminderDismissed &&
@@ -54,7 +55,7 @@ data class Profile(
             Step.Welcome -> return Profile(step = Step.Home, dark = dark)
             Step.About -> copy(age = null, cm = null, kg = null, inches = false, pounds = false)
             Step.Goals -> copy(goals = emptySet(), goalText = "", experience = null)
-            Step.Routine -> copy(locations = emptySet(), placeText = "", days = null)
+            Step.Routine -> copy(locations = emptySet(), placeText = "", days = null, workoutMinutes = null)
             Step.Home -> this
         }
         return kept.copy(step = Step.entries[step.ordinal + 1])

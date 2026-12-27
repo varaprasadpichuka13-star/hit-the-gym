@@ -10,7 +10,7 @@ import androidx.compose.ui.graphics.drawscope.*
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.dp
 
-enum class Symbol { Back, Menu, Search, Notifications, Today, Category, Timer, Dismiss, Next }
+enum class Symbol { Back, Menu, Search, Notifications, Today, Food, Category, Timer, Dismiss, Next }
 
 @Composable
 fun Glyph(symbol: Symbol, ink: Color = colors.primary, labelled: Boolean = true) {
@@ -49,6 +49,16 @@ fun Glyph(symbol: Symbol, ink: Color = colors.primary, labelled: Boolean = true)
                 }, ink, style = stroke)
                 line(12,2,12,4)
                 drawArc(ink, 30f, 120f, false, Offset(10*u,17*u), Size(4*u,4*u), style = stroke)
+            }
+            Symbol.Food -> {
+                line(5,4,5,10)
+                line(8,4,8,20)
+                line(11,4,11,10)
+                line(5,10,11,10)
+                line(18,4,18,20)
+                line(15,11,18,11)
+                line(15,8,15,11)
+                line(15,8,18,4)
             }
             Symbol.Today -> {
                 box(3,5,18,16,3)

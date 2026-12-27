@@ -74,15 +74,24 @@ fun Goals(p: Profile, change: Change) {
     }
 }
 @Composable
-fun Routine(p: Profile, change: Change) {
+fun Routine(p: Profile, change: Change, savedMinutes: Int? = null, showTime: Boolean = true) {
     Heading(if (p.completed) "Workout Routine" else "Let's fit fitness into your life.")
     Question(if (p.completed) "Workout location" else "Where do you work out?", p.completed && p.locations.isEmpty())
     ChoiceGroup(Location.entries, p.locations, { it.name }) { change(p.toggle(it)) }
     if (Location.Other in p.locations) OtherField(p.placeText, "Other location (optional)") { change(p.copy(placeText = it)) }
     Question(if (p.completed) "Workout days per week" else "How many days a week can you work out?", p.completed && p.days == null)
-    ChoiceGroup((1..7).toList() + 0, setOfNotNull(p.days), { if (it == 0) "Not sure" else it.toString() }) { day ->
+    val dayOptions = if (p.completed && Location.Gym in p.locations) {
+        ((3..6).toList() + listOfNotNull(p.days)).distinct().sorted()
+    } else (1..7).toList() + 0
+    ChoiceGroup(dayOptions, setOfNotNull(p.days), { if (it == 0) "Not sure" else it.toString() }) { day ->
         change(p.copy(days = day.takeUnless { it == p.days }))
     }
     Spacer(Modifier.height(12.dp))
     Text("A rough idea is enough.", style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+    if (showTime) {
+        Question("How much time can you spend per workout?")
+        ChoiceGroup(durations, setOfNotNull(p.workoutMinutes ?: savedMinutes), { "$it min" }) {
+            change(p.copy(workoutMinutes = it))
+        }
+    }
 }

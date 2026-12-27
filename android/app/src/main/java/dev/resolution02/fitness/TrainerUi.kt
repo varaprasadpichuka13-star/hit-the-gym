@@ -9,6 +9,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.semantics.*
 import java.time.LocalDate
 import java.time.DayOfWeek
 import java.time.format.DateTimeFormatter
@@ -17,7 +18,7 @@ class Trainer(val p: Profile, val j: Journal, val today: LocalDate, val store: J
               val change: Change, val open: (String, LocalDate?) -> Unit, val show: (LocalDate?) -> Unit) {
     fun act(action: TrainerAction, date: LocalDate = today) =
         store.submit(p, Proposal(j.revision, date, action, today))
-    val eligible get() = j.screen.ready(p) && j.signature == j.screen.key(p)
+    val eligible get() = j.matches(p)
 }
 
 fun LocalDate.short() = format(DateTimeFormatter.ofPattern("EEE d MMM"))
@@ -129,7 +130,7 @@ fun ScreeningFields(c: Trainer, all: Boolean = false) {
         ChoiceGroup(s.places(p), setOfNotNull(s.site(p)), { it.name }) { edit(s.copy(place = it)) }
         if (!all) return
     }
-    if (all || s.minutes == null) {
+    if (all || s.time(p) == null) {
         Label("Time per workout")
         ChoiceGroup(durations, setOfNotNull(s.minutes), { "$it min" }) { edit(s.copy(minutes = it)) }
         if (!all) return
@@ -141,7 +142,9 @@ fun ScreeningFields(c: Trainer, all: Boolean = false) {
         edit(s.copy(days = next))
     }
     if (p.days == null && !all && s.days.isNotEmpty()) {
-        Action("Use ${s.days.size} days per week") { c.change(p.copy(days = s.days.size)) }
+        Action("Use ${s.days.size} gym days per week", s.days.size in 3..6) {
+            c.change(p.copy(days = s.days.size))
+        }
         return
     }
     if (!all && (s.days.isEmpty() || (p.days != 0 && p.days != s.days.size))) return
@@ -153,100 +156,80 @@ fun ScreeningFields(c: Trainer, all: Boolean = false) {
 }
 
 @Composable
-private fun Prepare(c: Trainer) {
+fun Prepare(c: Trainer) {
     val s = c.j.screen
     val p = c.p
-    val ready = s.ready(p)
-    val updating = c.j.signature.isNotEmpty()
-    Heading(if (ready && updating) "Review your plan" else "Your first workout")
-    if (!ready || !updating) {
-        if (!ready && s.warning(p) == null) Hint("A quick check before we plan. Your answers stay on this phone.")
-        ScreeningFields(c)
-    }
-    if (ready) {
-        val preview = remember(s, p, c.today, c.j.revision) { c.j.generate(p, c.today) }
-        val upcoming = preview.sessions.filter { it.date >= c.today && it.phase == Phase.Planned }.take(4)
-        Label("Your upcoming workouts")
-        Hint("${s.goal(p)!!.label} · ${s.site(p)} · ${p.experience}")
-        upcoming.forEach { Text("${it.date.short()}   ·   ${it.title}   ·   ~${it.minutes} min") }
-        if (updating) Hint("This replaces unstarted workouts from today. Logged sessions stay as they are.")
-        Action(if (updating) "Confirm updated plan" else "Use this plan") { c.act(TrainerAction.Generate) }
-    }
+    Heading(if (c.j.weekly.isEmpty()) "Your first workout" else "Your weekly plan")
+    if (c.j.canActivate(p)) {
+        Hint("Your plan will save automatically when you leave Fitness Profile.")
+    } else if (s.ready(p)) {
+        c.j.activationIssue(p)?.let { Hint(it) }
+    } else if (s.warning(p) == null) Hint("A quick check before we plan. Your answers stay on this phone.")
+    ScreeningFields(c)
 }
 
 @Composable
-fun TodayPage(c: Trainer, date: LocalDate) {
-    val j = c.j
-    val w = j.on(date)
-    val active = j.active
-    val today = c.today
-    if (active != null && (active.date != today || !c.eligible)) {
+fun TodayPage(c: Trainer, setup: () -> Unit, weekly: () -> Unit) {
+    val date = c.today
+    val active = c.j.active
+    if (active != null && (active.date != c.today || !c.eligible)) {
         Heading("Workout on hold")
-        Hint(j.screen.warning(c.p) ?: "Your profile or day changed. Save your progress before planning again.", true)
+        Hint(c.j.screen.warning(c.p) ?: "Save your progress before planning again.", true)
         Finish(c, active)
         return
     }
-    if (!c.eligible && date == today) {
-        Prepare(c)
-        if (j.sessions.isNotEmpty()) History(c)
+    val saved = c.j.sessions.firstOrNull { it.date == date && it.hasProgress }
+    if (!c.eligible) {
+        if (saved != null) {
+            WorkoutChecklist(c, saved)
+            Spacer(Modifier.height(12.dp))
+        }
+        if (c.j.canActivate(c.p)) {
+            CircularProgressIndicator()
+            return
+        }
+        val issue = c.j.activationIssue(c.p)
+        val preview = gymProgram(c.p.experience)?.days?.get(date.dayOfWeek)
+        if (saved == null) Heading(preview?.title ?: "Set up your weekly plan")
+        issue?.let { Hint(it, c.j.screen.warning(c.p) != null) }
+        if (preview != null) Link("View weekly plan", weekly)
+        if (preview == null || !c.j.screen.ready(c.p)) Action("Open Fitness Profile", run = setup)
         return
     }
-    if (active != null && date != today) Link("Return to your workout") { c.show(null) }
-    if (w != null && w.ongoing) {
-        Guide(c, w)
+    val workout = c.j.on(date)
+    if (workout == null || workout.phase == Phase.Skipped) {
+        Heading(gymProgram(c.p.experience)?.days?.get(date.dayOfWeek)?.takeUnless { it.session }?.title ?: "Rest day")
         return
     }
-    val next = j.sessions.firstOrNull { it.date > date && it.phase == Phase.Planned }
-    if (date == today && j.sessions.any { it.date < today && it.phase == Phase.Planned }) {
-        val missed = j.sessions.last { it.date < today && it.phase == Phase.Planned }
-        Expand("Missed ${missed.date.short()} · options") { MoveOptions(c, missed) }
-    }
-    if (w == null || w.phase == Phase.Skipped || (!c.eligible && w.phase == Phase.Planned)) {
-        Heading(when {
-            !c.eligible || j.through == null || date > j.through || date < today && w == null -> "No workout saved"
-            else -> "Recovery day"
-        })
-        if (c.eligible && date == today) Hint("Take the day off. If you feel well, an easy walk is optional.")
-    } else {
-        Heading(w.title)
-        Hint("~${w.minutes} min  ·  ${w.tasks.count { !it.skipped }} exercises  ·  ${w.level}")
-        Progress(w)
-        if (w.phase == Phase.Planned && date == today) {
-            Start(c, w)
-            Expand("Change workout") { Changes(c, w) }
-        } else if (w.phase == Phase.Planned && active == null) MoveOptions(c, w)
-        else Text(w.phase.name)
-        w.tasks.forEachIndexed { i, task ->
-            ExerciseRow(task.exercise, when {
-                task.skipped -> "Skipped · ${task.logs.size} sets logged"
-                w.phase == Phase.Planned -> task.target + " · " + task.exercise.primary
-                else -> task.summary()
-            }, task.done) { c.open(task.id, date) }
-            if (w.phase == Phase.Planned && date == today && i == 0) Hint("Warm up gently. Ask staff about unfamiliar equipment and practise each new move with little or no load.")
-        }
-        w.edits.forEach { Hint(it) }
-        if (w.split.moves.contains(Pattern.Row) && w.tasks.none { it.exercise.pattern in listOf(Pattern.Row, Pattern.Pull) && !it.skipped })
-            Hint("No pulling exercise fits this setup or time. Don’t improvise an anchor.")
-        if (w.goal == Goal.Other) Hint("Using a general fitness routine for your custom goal.")
-    }
-    if (next != null && c.eligible) Link("Next · ${next.date.short()} · ${next.title}") { c.show(next.date) }
-    if (date == today) {
-        Expand("This week") {
-            repeat(7) {
-                val day = today.with(DayOfWeek.MONDAY).plusDays(it.toLong())
-                val session = j.on(day)
-                Link("${day.short()}   ·   ${session?.let { if (it.phase == Phase.Planned) it.title else it.phase.name } ?: if (day < today) "—" else "Rest"}") {
-                    c.show(day.takeUnless { it == today })
-                }
+    if (workout.ongoing) Guide(c, workout) else WorkoutChecklist(c, workout, editable = true)
+}
+
+@Composable
+fun WorkoutChecklist(c: Trainer, workout: Workout, editable: Boolean = false) {
+    val date = workout.date
+    val tasks = workout.tasks.withIndex().filterNot { it.value.skipped }
+    val completed = tasks.count { it.value.complete }
+    val canCheck = editable && workout.phase == Phase.Planned && c.j.active == null
+    Heading(workout.title)
+    Hint("About ${workout.minutes} min")
+    LinearProgressIndicator(progress = { if (tasks.isEmpty()) 0f else completed.toFloat() / tasks.size },
+        modifier = Modifier.fillMaxWidth(), trackColor = colors.outline)
+    Hint("$completed of ${tasks.size} exercises done")
+    tasks.forEach { (index, task) ->
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (canCheck || task.complete) {
+                Checkbox(task.complete, if (canCheck && !task.done) {
+                    { value -> c.act(TrainerAction.Check(index, value)) }
+                } else null, modifier = Modifier.semantics { contentDescription = "Mark ${task.exercise.name} done" })
             }
-            val totals = j.volume(today)
-            if (totals.isNotEmpty()) {
-                Label("Working sets by main muscle")
-                Hint(totals.entries.joinToString("  ·  ") { "${it.key} ${it.value}" })
+            Box(Modifier.weight(1f)) {
+                ExerciseRow(task.exercise, task.instructions, task.complete) { c.open(task.id, date) }
             }
         }
-        History(c)
     }
+    workout.tasks.filter { it.skipped }.forEach { Hint("${it.exercise.name} · Remaining sets skipped") }
+    if (canCheck && workout.tasks.none { it.checked }) Start(c, workout)
+    if (workout.phase != Phase.Planned) Hint(workout.phase.name)
 }
 
 @Composable
@@ -254,18 +237,4 @@ fun Progress(w: Workout) {
     val progress by androidx.compose.animation.core.animateFloatAsState(w.count.toFloat() / w.total, label = "Sets")
     LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth(), trackColor = colors.outline)
     Hint("${w.count} of ${w.total} sets logged")
-}
-
-@Composable
-private fun History(c: Trainer) {
-    Expand("Workout history") {
-        val records = c.j.sessions.filter { it.phase != Phase.Planned || it.date < c.today }.asReversed()
-        if (records.isEmpty()) Hint("No sessions logged yet.")
-        records.forEach { w ->
-            Link("${w.date.short()} · ${if (w.phase == Phase.Planned) "Missed" else w.phase.name} · ${w.count} sets") {
-                c.show(w.date.takeUnless { it == c.today })
-            }
-        }
-        Expand("Plan changes") { c.j.changes.asReversed().forEach { Hint(it) } }
-    }
 }
