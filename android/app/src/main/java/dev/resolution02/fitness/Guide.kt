@@ -82,7 +82,17 @@ fun Guide(c: Trainer, w: Workout) {
         if (task.block == SessionBlock.WarmUp || !w.estimated && w.index == 0) {
             Hint("Move gently. Rehearse with little or no load.")
         } else Hint("Start light. Stop with several comfortable reps left. Breathe throughout.")
+        c.j.previousTask(task, w.date)?.let { previous ->
+            Hint("Previous: ${previous.summary()}")
+            if (task.canSuggestIncrease(previous)) Hint("You can try a small weight increase if your form stays steady.")
+        }
         key(w.date, w.index, task.id, task.logs.size) { LogSet(c, task) }
+        var skip by remember(w.date, w.index) { mutableStateOf(false) }
+        Link("Skip remaining sets") { skip = true }
+        if (skip) Confirm("Skip remaining sets?", "Recorded sets stay saved.", { skip = false }) {
+            skip = false
+            c.act(TrainerAction.SkipSets)
+        }
     }
     Link("Pause workout") { c.act(TrainerAction.Pause) }
     Finish(c, w)

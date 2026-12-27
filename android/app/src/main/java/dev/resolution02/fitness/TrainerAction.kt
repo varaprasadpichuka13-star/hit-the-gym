@@ -34,6 +34,7 @@ sealed interface TrainerAction {
     data object Start : TrainerAction
     data object Pause : TrainerAction
     data object Next : TrainerAction
+    data object SkipSets : TrainerAction
     data object Ready : TrainerAction
     data class Record(val count: Int, val kg: Double?, val band: String?, val feedback: Effort,
                       val controlled: Boolean) : TrainerAction
@@ -120,6 +121,10 @@ internal fun Journal.applyWorkoutAction(w: Workout, a: TrainerAction, now: Tick)
         require(t.done || t.skipped)
         val next = w.tasks.indices.first { it > w.index && !w.tasks[it].skipped && !w.tasks[it].done }
         return save(w.copy(index = next))
+    }
+    if (a == TrainerAction.SkipSets) {
+        require(!t.done && !t.skipped)
+        return save(w.replace(w.index, t.copy(skipped = true)))
     }
     require(a is TrainerAction.Record && !t.done && !t.skipped)
     require(a.count in 1..(if (t.exercise.timed) 180 else if (t.id == "plank") 600 else 500))

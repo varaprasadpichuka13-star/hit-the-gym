@@ -141,4 +141,4 @@ fun Journal.generate(p: Profile, today: LocalDate): Journal {
 }
 
 val Workout.hasProgress get() = phase != Phase.Planned ||
-    tasks.any { it.checked || it.logs.isNotEmpty() }
+    tasks.any { it.checked || it.skipped || it.logs.isNotEmpty() }

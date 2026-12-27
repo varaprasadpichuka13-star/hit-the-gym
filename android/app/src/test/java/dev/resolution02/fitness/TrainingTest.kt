@@ -61,6 +61,28 @@ class TrainingTest {
         assertFalse(journal.compatibleWorkout(profile.copy(locations = setOf(Location.Home)), incline))
     }
 
+    @Test fun lowerPerformanceAndSkippedSetsAreSavedWithRestAndWeight() {
+        val started = Journal(screen, weekly = listOf(workout)).train(TrainerAction.Start)
+        assertThrows(IllegalArgumentException::class.java) { started.train(record(0)) }
+        assertThrows(IllegalArgumentException::class.java) { started.train(record(5, 10.0)) }
+        val later = started.train(record(5)).train(TrainerAction.Next)
+        assertThrows(IllegalArgumentException::class.java) { later.train(record(10, Double.NaN)) }
+        val logged = later.train(record(6, 7.5))
+        assertEquals(120, logged.clock.seconds)
+        assertEquals(115000L, logged.clock.remaining(Tick(200000, 10000)))
+        assertThrows(IllegalArgumentException::class.java) { logged.train(record(8, 7.5)) }
+        val paused = logged.submit(TrainerAction.Pause)
+        assertEquals(120000L, paused.clock.remaining(Tick(999999, 99999)))
+        val ready = paused.train(TrainerAction.Start).train(TrainerAction.Ready, Tick(230000, 5000))
+        val finished = ready.train(TrainerAction.SkipSets).submit(TrainerAction.Finish)
+        val saved = finished.on(day)!!
+        assertEquals(Phase.Partial, saved.phase)
+        assertEquals(2, saved.count)
+        assertTrue(saved.tasks[1].skipped)
+        assertEquals(Attempt(6, 7.5, null, Effort.Good, true, now.wall, 130), saved.tasks[1].logs.single())
+        assertFalse(finished.on(day.plusWeeks(1))!!.tasks.any { it.complete || it.skipped })
+    }
+
     @Test fun completionAndClockControlsDoNotChangeTargets() {
         val timed = workout.copy(tasks = workout.tasks.take(1))
         val journal = Journal(screen, weekly = listOf(timed)).train(TrainerAction.Start)
@@ -70,5 +92,23 @@ class TrainingTest {
         assertEquals(8, journal.on(day)!!.current.low)
         assertEquals(105000L, Countdown().control(ClockOp.Start, now).control(ClockOp.More, now).remaining(now))
         assertEquals(0L, Countdown().control(ClockOp.Start, now).remaining(Tick(500000, 500000)))
+    }
+
+    @Test fun weightSuggestionUsesAllSetsAtTheUpperTargetWithGoodForm() {
+        val target = workout.tasks[1]
+        val good = Attempt(12, 30.0, null, Effort.Good, true, 1000)
+        val previous = target.copy(logs = listOf(good, good))
+        assertTrue(target.canSuggestIncrease(previous))
+        for (bad in listOf(good.copy(count = 11), good.copy(controlled = false), good.copy(kg = null),
+            good.copy(kg = 31.0), good.copy(effort = Effort.Hard))) {
+            assertFalse(target.canSuggestIncrease(previous.copy(logs = listOf(good, bad))))
+        }
+        assertFalse(target.canSuggestIncrease(previous.copy(skipped = true)))
+        assertFalse(target.canSuggestIncrease(previous.copy(logs = listOf(good))))
+        assertFalse(target.canSuggestIncrease(previous.copy(perSide = true)))
+        assertTrue(target.logs.isEmpty())
+        val old = workout.copy(date = day.minusDays(5), tasks = listOf(previous))
+        val skipped = workout.copy(date = day.minusDays(2), tasks = listOf(target.copy(skipped = true)))
+        assertTrue(Journal(sessions = listOf(old, skipped)).previousTask(target, day)!!.skipped)
     }
 }
