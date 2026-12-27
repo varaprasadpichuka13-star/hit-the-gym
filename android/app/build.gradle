@@ -44,3 +44,14 @@ dependencies {
     testImplementation 'org.robolectric:robolectric:4.16'
     testImplementation 'androidx.compose.ui:ui-test-junit4'
 }
+
+// Keep the original approved stills in one place. Only detail views need full resolution.
+def stills = tasks.register('exerciseStills', Sync) {
+    from(rootProject.file('../fitness-visuals/png/exercises')) {
+        include '*.png'
+        rename { "demo_" + it }
+    }
+    into layout.buildDirectory.dir('generated/exerciseStills/res/drawable-nodpi')
+}
+android.sourceSets.main.res.srcDir(layout.buildDirectory.dir('generated/exerciseStills/res'))
+tasks.named('preBuild').configure { dependsOn stills }

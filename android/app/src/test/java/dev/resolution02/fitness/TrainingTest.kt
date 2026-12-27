@@ -219,7 +219,7 @@ class TrainingTest {
         assertEquals(exercises.size, library.size)
         exercises.forEach {
             assertTrue(it.references.values.all { url -> url.startsWith("https://") })
-            assertTrue(it.steps.isNotBlank() && it.setup.isNotBlank() && it.avoid.isNotBlank())
+            assertTrue(it.steps.isNotBlank() && it.setup.isNotBlank() && it.mistakes.isNotEmpty())
             assertNull(it.demo)
             assertTrue(it.alternatives.all { other -> other.pattern == it.pattern && other.id != it.id })
         }

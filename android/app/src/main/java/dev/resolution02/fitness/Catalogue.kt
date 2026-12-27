@@ -124,7 +124,7 @@ fun Technique(e: Exercise) {
     Label("How to move")
     Text(e.steps)
     Label("Watch out for")
-    Text(e.avoid)
+    e.mistakes.forEach { Text(it.mistake + ": " + it.correction) }
     Hint(e.safety)
     Hint("No demo available · ${e.review}")
 }

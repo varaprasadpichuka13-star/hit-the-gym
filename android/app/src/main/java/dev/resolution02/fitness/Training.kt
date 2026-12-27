@@ -118,7 +118,7 @@ data class Journal(
 }
 
 fun allowed(e: Exercise, w: Workout, s: Screening) =
-    w.site in e.locations && (e.gear == Gear.None || e.gear in w.gear) &&
+    e !in addedExercises && w.site in e.locations && w.gear.containsAll(e.requiredGear) &&
         e.level <= w.level && (e.level == Experience.Beginner ||
         (s.activity == ActivityLevel.Trained && !w.light && e.id != "rdl"))
 
