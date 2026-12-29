@@ -23,18 +23,20 @@ internal data class Prescription(
 internal data class GymBlocks(
     val warmUp: Task,
     val conditioning: Task?,
-    val coolDown: Task
+    val coolDown: Task,
+    val mainBudgetMinutes: Int = 42
 ) {
     init {
-        require(warmUp.exercise.timed && warmUp.low == 8)
+        require(warmUp.exercise.timed && warmUp.low in 8..10)
         require(conditioning == null || conditioning.exercise.timed && conditioning.low == 5)
         require(coolDown.exercise.timed && coolDown.low == 5)
+        require(mainBudgetMinutes in 42..45)
     }
 
     fun fit(main: List<Task>): List<Task>? {
         // Keep rest between sets. Reserve a minute per movement for equipment and setup.
         val mainSeconds = main.sumOf(Task::estimatedMainSeconds)
-        if (mainSeconds > 42 * 60) return null
+        if (mainSeconds > mainBudgetMinutes * 60) return null
         return listOf(warmUp.copy(block = SessionBlock.WarmUp)) + main + listOfNotNull(
             conditioning?.copy(block = SessionBlock.Conditioning), coolDown.copy(block = SessionBlock.CoolDown)
         )
@@ -95,14 +97,33 @@ internal data class GymProgram(
 
 private fun reps(
     id: String, sets: Int, low: Int, high: Int = low, perSide: Boolean = false,
-    rest: Int? = library.getValue(id).rest
+    rest: Int = library.getValue(id).rest
 ) = Prescription(id, sets, low, high, rest, perSide)
 
-private fun timed(id: String, minutes: Int) = Prescription(id, 1, minutes, minutes, 0)
-private fun gym(title: String, split: Split, vararg work: Prescription, pending: String? = null) =
-    ProgramDay(title, split, work.toList(), pending)
-private fun pending(title: String) = ProgramDay(title, pending = "Exercise targets pending")
-private val rest = ProgramDay("Rest day")
+private const val REVIEW_PENDING = "Exercise-specific preparation and professional review pending"
+
+private val standardBlocks = GymBlocks(
+    warmUp = Task("walk", 1, 8, 8, 0),
+    conditioning = Task("walk", 1, 5, 5, 0),
+    coolDown = Task("walk", 1, 5, 5, 0),
+    mainBudgetMinutes = 42
+)
+
+private val advancedBlocks = GymBlocks(
+    warmUp = Task("walk", 1, 10, 10, 0),
+    conditioning = null,
+    coolDown = Task("walk", 1, 5, 5, 0),
+    mainBudgetMinutes = 45
+)
+
+private fun gym(
+    title: String,
+    split: Split,
+    vararg work: Prescription,
+    blocks: GymBlocks = standardBlocks
+) = ProgramDay(title, split, work.toList(), REVIEW_PENDING, blocks)
+
+private fun recovery() = ProgramDay("Recovery")
 
 internal fun gymProgram(level: Experience?): GymProgram? = when (level) {
     Experience.Beginner -> beginnerProgram
@@ -111,40 +132,124 @@ internal fun gymProgram(level: Experience?): GymProgram? = when (level) {
     null -> null
 }
 
-private val beginnerProgram = GymProgram("beginner-v1", linkedMapOf(
-    MONDAY to gym("Full Body A", Split.Full, reps("chest", 2, 10), reps("leg", 2, 12),
-        reps("row", 2, 10), reps("bridge", 2, 12), reps("calf", 2, 12)),
-    TUESDAY to gym("Cardio + Core", Split.CardioCore, timed("tread", 20),
-        reps("deadbug", 2, 10, perSide = true), reps("heel", 2, 10, perSide = true),
-        pending = "Mobility exercise and duration pending"),
-    WEDNESDAY to gym("Full Body B", Split.Full, reps("squat", 2, 10), reps("lat", 2, 10),
-        reps("wall", 2, 12), reps("bridge", 2, 12), reps("press", 1, 10)),
-    THURSDAY to pending("Active Recovery"),
-    FRIDAY to gym("Full Body C", Split.Full, reps("leg", 2, 10), reps("chest", 2, 10),
-        reps("row", 2, 10), reps("curl", 2, 12), reps("calf", 2, 12)),
-    SATURDAY to pending("Light Cardio + Mobility"),
-    SUNDAY to rest
+// Schedules and prescriptions mirror the approved Hit the Gym Notion plan.
+// They remain preview-only until exercise-specific preparation and professional review are complete.
+private val beginnerProgram = GymProgram("beginner-v2", linkedMapOf(
+    MONDAY to gym("Full Body", Split.Full,
+        reps("leg", 3, 10, rest = 90),
+        reps("chest", 3, 10, rest = 90),
+        reps("lat", 3, 10, rest = 90),
+        reps("rdl", 2, 10, rest = 90),
+        reps("lateral_raise", 2, 12, rest = 60),
+        reps("curl", 2, 12, rest = 60),
+        reps("deadbug", 2, 8, perSide = true, rest = 60)
+    ),
+    TUESDAY to recovery(),
+    WEDNESDAY to gym("Full Body", Split.Full,
+        reps("goblet", 3, 10, rest = 90),
+        reps("incline_dumbbell_press", 3, 10, rest = 90),
+        reps("row", 3, 10, rest = 90),
+        reps("bridge", 2, 12, rest = 60),
+        reps("press", 2, 10, rest = 90),
+        reps("triceps", 2, 12, rest = 60),
+        reps("plank", 2, 20, rest = 60)
+    ),
+    THURSDAY to recovery(),
+    FRIDAY to gym("Full Body", Split.Full,
+        reps("leg", 3, 12, rest = 90),
+        reps("floor", 3, 10, rest = 90),
+        reps("lat", 3, 10, rest = 90),
+        reps("leg_curl", 2, 12, rest = 60),
+        reps("lateral_raise", 2, 12, rest = 60),
+        reps("calf", 2, 15, rest = 60),
+        reps("deadbug", 2, 8, perSide = true, rest = 60)
+    ),
+    SATURDAY to recovery(),
+    SUNDAY to recovery()
 ))
 
-private val intermediateProgram = GymProgram("intermediate-v1", linkedMapOf(
-    MONDAY to gym("Upper A", Split.Upper, reps("floor", 3, 8, 12), reps("row", 3, 8, 12),
-        reps("press", 2, 8, 12), reps("curl", 2, 10, 12), reps("triceps", 2, 10, 12)),
-    TUESDAY to gym("Lower A", Split.Lower, reps("goblet", 3, 8, 12), reps("rdl", 3, 8, 12),
-        reps("leg", 2, 10, 12), reps("calf", 3, 12, 15)),
-    WEDNESDAY to pending("Recovery"),
-    THURSDAY to gym("Upper B", Split.Upper, reps("chest", 3, 8, 12), reps("bent", 3, 8, 12),
-        reps("lat", 3, 8, 12), reps("lateral_raise", 2, 12, 15, rest = null), reps("triceps", 2, 10, 12)),
-    FRIDAY to gym("Lower B", Split.Lower, reps("bulgarian_split_squat", 3, 8, 10, perSide = true, rest = null),
-        reps("leg_curl", 3, 10, 12, rest = null), reps("leg_extension", 2, 10, 15, rest = null), reps("bridge", 3, 10, 12),
-        reps("calf", 2, 12, 15)),
-    SATURDAY to pending("Cardio + Core"),
-    SUNDAY to rest
+private val intermediateProgram = GymProgram("intermediate-v2", linkedMapOf(
+    MONDAY to gym("Upper Body", Split.Upper,
+        reps("chest", 3, 8, 12, rest = 120),
+        reps("row", 3, 8, 12, rest = 120),
+        reps("lat", 2, 8, 12, rest = 90),
+        reps("press", 3, 8, 12, rest = 120),
+        reps("curl", 2, 10, 12, rest = 60),
+        reps("triceps", 2, 10, 12, rest = 60)
+    ),
+    TUESDAY to gym("Lower Body", Split.Lower,
+        reps("goblet", 3, 8, 12, rest = 120),
+        reps("rdl", 3, 8, 12, rest = 120),
+        reps("leg", 3, 10, 12, rest = 120),
+        reps("calf", 3, 12, 15, rest = 60),
+        reps("deadbug", 2, 10, perSide = true, rest = 60)
+    ),
+    WEDNESDAY to recovery(),
+    THURSDAY to gym("Upper Body", Split.Upper,
+        reps("incline_dumbbell_press", 3, 8, 12, rest = 120),
+        reps("chest_supported_row", 3, 8, 12, rest = 120),
+        reps("lat", 3, 8, 12, rest = 90),
+        reps("lateral_raise", 3, 12, 15, rest = 60),
+        reps("curl", 2, 10, 12, rest = 60),
+        reps("triceps", 2, 10, 12, rest = 60)
+    ),
+    FRIDAY to gym("Lower Body", Split.Lower,
+        reps("bulgarian_split_squat", 3, 8, 10, perSide = true, rest = 120),
+        reps("leg_curl", 3, 10, 12, rest = 90),
+        reps("leg_extension", 2, 10, 15, rest = 90),
+        reps("bridge", 3, 10, 12, rest = 90),
+        reps("calf", 3, 12, 15, rest = 60),
+        reps("plank", 2, 30, rest = 60)
+    ),
+    SATURDAY to recovery(),
+    SUNDAY to recovery()
 ))
 
-private val advancedProgram = GymProgram("advanced-v1", linkedMapOf(
-    MONDAY to pending("Push"), TUESDAY to pending("Pull"), WEDNESDAY to pending("Legs A"),
-    THURSDAY to pending("Recovery"), FRIDAY to pending("Upper Body"), SATURDAY to pending("Legs B"),
-    SUNDAY to rest
+private val advancedProgram = GymProgram("advanced-v2", linkedMapOf(
+    MONDAY to gym("Push", Split.Pushing,
+        reps("barbell_bench_press", 3, 5, 8, rest = 180),
+        reps("incline_dumbbell_press", 3, 8, 12, rest = 120),
+        reps("press", 2, 8, 12, rest = 120),
+        reps("lateral_raise", 3, 12, 15, rest = 60),
+        reps("triceps", 3, 10, 15, rest = 60),
+        blocks = advancedBlocks
+    ),
+    TUESDAY to gym("Pull", Split.Pulling,
+        reps("pull_up", 3, 6, 10, rest = 120),
+        reps("chest_supported_row", 3, 8, 12, rest = 120),
+        reps("row", 2, 10, 12, rest = 90),
+        reps("rear_delt_fly", 3, 12, 15, rest = 60),
+        reps("curl", 3, 10, 12, rest = 60),
+        blocks = advancedBlocks
+    ),
+    WEDNESDAY to gym("Legs", Split.Legs,
+        reps("barbell_back_squat", 3, 5, 8, rest = 180),
+        reps("leg", 2, 10, 12, rest = 120),
+        reps("leg_curl", 3, 10, 12, rest = 90),
+        reps("calf", 3, 12, 15, rest = 60),
+        reps("plank", 3, 30, 45, rest = 60),
+        blocks = advancedBlocks
+    ),
+    THURSDAY to recovery(),
+    FRIDAY to gym("Upper Body", Split.Upper,
+        reps("chest", 3, 8, 12, rest = 120),
+        reps("chest_supported_row", 3, 8, 12, rest = 120),
+        reps("lat", 3, 8, 12, rest = 90),
+        reps("lateral_raise", 2, 12, 15, rest = 60),
+        reps("curl", 2, 10, 12, rest = 60),
+        reps("triceps", 2, 10, 15, rest = 60),
+        blocks = advancedBlocks
+    ),
+    SATURDAY to gym("Lower Body", Split.Lower,
+        reps("rdl", 3, 6, 10, rest = 180),
+        reps("bulgarian_split_squat", 2, 8, 12, perSide = true, rest = 120),
+        reps("leg_extension", 3, 10, 15, rest = 90),
+        reps("leg_curl", 2, 10, 12, rest = 90),
+        reps("calf", 3, 12, 15, rest = 60),
+        reps("cable_crunch", 2, 12, 15, rest = 60),
+        blocks = advancedBlocks
+    ),
+    SUNDAY to recovery()
 ))
 
 internal fun Journal.activationIssue(p: Profile): String? = screen.warning(p) ?:
