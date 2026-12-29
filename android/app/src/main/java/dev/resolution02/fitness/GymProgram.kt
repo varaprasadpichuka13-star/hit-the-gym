@@ -105,9 +105,9 @@ private fun pending(title: String) = ProgramDay(title, pending = "Exercise targe
 private val rest = ProgramDay("Rest day")
 
 internal fun gymProgram(level: Experience?): GymProgram? = when (level) {
-    Experience.Beginner -> beginnerProgram
-    Experience.Intermediate -> intermediateProgram
-    Experience.Advanced -> advancedProgram
+    Experience.Beginner -> notionBeginnerProgram
+    Experience.Intermediate -> notionIntermediateProgram
+    Experience.Advanced -> notionAdvancedProgram
     null -> null
 }
 
