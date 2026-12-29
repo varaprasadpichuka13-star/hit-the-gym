@@ -16,20 +16,24 @@ private fun n(id: String, sets: Int, low: Int, high: Int = low, rest: Int,
 private fun session(title: String, split: Split, vararg items: Prescription) =
     ProgramDay(title, split, items.toList(), pending = REVIEW_PENDING)
 
+private fun beginnerSession(title: String, split: Split, vararg items: Prescription) =
+    ProgramDay(title, split, items.toList(),
+        pending = "Weeks 1–2: use two sets per exercise and learn technique. From week 3, use the listed sets if recovery is good. $REVIEW_PENDING")
+
 private fun recovery(title: String = "Recovery") = ProgramDay(title)
 
 internal val notionBeginnerProgram = GymProgram("beginner-notion-final-v1", linkedMapOf(
-    MONDAY to session("Full Body A", Split.Full,
+    MONDAY to beginnerSession("Full Body A", Split.Full,
         n("leg",3,10,rest=90), n("chest",3,10,rest=90), n("lat",3,10,rest=90),
         n("rdl",2,10,rest=90), n("lateral_raise",2,12,rest=60), n("curl",2,12,rest=60),
         n("deadbug",2,8,rest=60,perSide=true)),
     TUESDAY to recovery(),
-    WEDNESDAY to session("Full Body B", Split.Full,
+    WEDNESDAY to beginnerSession("Full Body B", Split.Full,
         n("goblet",3,10,rest=90), n("incline_dumbbell_press",3,10,rest=90),
         n("row",3,10,rest=90), n("bridge",2,12,rest=60), n("press",2,10,rest=90),
         n("triceps",2,12,rest=60), n("plank",2,20,rest=60)),
     THURSDAY to recovery(),
-    FRIDAY to session("Full Body C", Split.Full,
+    FRIDAY to beginnerSession("Full Body C", Split.Full,
         n("leg",3,12,rest=90), n("floor",3,10,rest=90), n("lat",3,10,rest=90),
         n("leg_curl",2,12,rest=60), n("lateral_raise",2,12,rest=60),
         n("calf",2,15,rest=60), n("deadbug",2,8,rest=60,perSide=true)),
