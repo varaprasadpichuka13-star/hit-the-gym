@@ -146,6 +146,15 @@ fun WeeklyPlan(c: Trainer, setup: () -> Unit) {
                 draft?.work?.forEach { item ->
                     MovementRow(item.exercise, item.instructions) { c.open(item.id, null) }
                 }
+                if (draft?.session == true) {
+                    val guidance = when (c.p.experience) {
+                        Experience.Beginner -> "Weeks 1–2: use 2 sets · Keep 2–3 reps in reserve · Add reps before weight"
+                        Experience.Intermediate -> "Keep 1–3 reps in reserve · Increase weight gradually with good form"
+                        Experience.Advanced -> "Keep 1–3 reps in reserve · Reduce volume if recovery drops · Use rack safeties and a spotter"
+                        null -> null
+                    }
+                    guidance?.let { Hint(it) }
+                }
             }
         }
     }
