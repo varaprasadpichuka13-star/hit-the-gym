@@ -138,8 +138,10 @@ fun WeeklyPlan(c: Trainer, setup: () -> Unit) {
             } else if (!c.eligible) {
                 draft?.pending?.let { Hint(it) }
                 if (draft?.session == true) {
-                    Hint("60 min target · Warm-up 8 · Main 42 · Conditioning up to 5 · Cool-down 5")
-                    Hint("Final duration pending")
+                    draft.blocks?.let { blocks ->
+                        val conditioning = blocks.conditioning?.let { " · Cardio ${it.low} min" }.orEmpty()
+                        Hint("60 min target · Warm-up ${blocks.warmUp.low} min · Strength ${blocks.mainBudgetMinutes} min$conditioning · Cool-down ${blocks.coolDown.low} min")
+                    }
                 }
                 draft?.work?.forEach { item ->
                     MovementRow(item.exercise, item.instructions) { c.open(item.id, null) }
