@@ -31,12 +31,13 @@ class WeeklyStructureTest {
             listOf(TUESDAY, THURSDAY, SATURDAY, SUNDAY).map { program.days.getValue(it).title })
         program.gymDays.forEach { day ->
             val plan = program.days.getValue(day)
-            assertEquals(REVIEW_PENDING, plan.pending)
+            assertEquals("Exercise-specific preparation and professional review pending", plan.pending)
             assertEquals(8, plan.blocks!!.warmUp.low)
             assertEquals(42, plan.blocks.mainBudgetMinutes)
             assertEquals(5, plan.blocks.conditioning!!.low)
             assertEquals(5, plan.blocks.coolDown.low)
             assertNull(plan.approvedTasks())
+            assertNotNull(plan.copy(pending = null).approvedTasks())
         }
         assertFalse(program.approved)
     }
@@ -80,6 +81,7 @@ class WeeklyStructureTest {
             assertNull(blocks.conditioning)
             assertEquals(5, blocks.coolDown.low)
             assertNull(program.days.getValue(day).approvedTasks())
+            assertNotNull(program.days.getValue(day).copy(pending = null).approvedTasks())
         }
         assertFalse(program.approved)
     }
@@ -90,6 +92,19 @@ class WeeklyStructureTest {
             assertTrue(program.days.values.all { it.approvedTasks() == null })
             assertTrue(program.workouts(profile.copy(experience = level, days = program.gymDays.size),
                 screen.copy(days = program.gymDays), monday).isEmpty())
+        }
+    }
+
+    @Test fun everyAvailabilityCombinationStaysInactiveUntilApproval() {
+        for (level in Experience.entries) for (mask in 1..127) {
+            val days = DayOfWeek.entries.filter { mask and (1 shl it.ordinal) != 0 }.toSet()
+            if (days.size !in 3..6) continue
+            val p = profile.copy(days = days.size, experience = level)
+            val journal = Journal(screen.copy(days = days))
+            assertTrue(journal.screen.ready(p))
+            assertFalse(journal.canActivate(p))
+            assertNotNull(journal.activationIssue(p))
+            assertThrows(IllegalArgumentException::class.java) { journal.generate(p, monday) }
         }
     }
 
