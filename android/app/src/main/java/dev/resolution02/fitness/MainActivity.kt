@@ -83,10 +83,25 @@ class MainActivity : ComponentActivity() {
             MaterialTheme(colorScheme = if (dark) night else light, typography = fonts) {
                 Surface(Modifier.fillMaxSize(), color = colors.background) {
                     Box(Modifier.safeDrawingPadding().imePadding(), contentAlignment = Alignment.Center) {
+                        // A debug rehearsal never receives a store or a write callback.
+                        var preview by remember { mutableStateOf<Profile?>(null) }
+                        val draft = preview
                         val p = profile
                         if (p == null) CircularProgressIndicator()
-                        else if (p.completed) Home(p, store::update, training)
-                        else Setup(p, dark, saving, store::update)
+                        else if (BuildConfig.DEBUG && draft != null) {
+                            BackHandler(draft.step == Step.Welcome) { preview = null }
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Hint("Preview · Answers won’t be saved")
+                                Setup(draft, dark, false, Screening()) { next ->
+                                    preview = next.takeUnless { it.completed }
+                                }
+                            }
+                        } else if (p.completed) Home(p, store::update, training) { preview = Profile(dark = dark) }
+                        else {
+                            val journal by training.state.collectAsState()
+                            Setup(p, dark, saving, journal?.screen, store::update)
+                            CoachButton(CoachContext(p.step.name, p), 80)
+                        }
                         if (error) AlertDialog(onDismissRequest = {},
                             title = { Text(if (p == null) "Couldn’t open your profile" else "Changes aren’t saved") },
                             text = { Text("Check your phone’s storage and try again.") },
@@ -101,7 +116,7 @@ class MainActivity : ComponentActivity() {
 typealias Change = (Profile) -> Unit
 
 @Composable
-private fun Setup(p: Profile, dark: Boolean, saving: Boolean, change: Change) {
+private fun Setup(p: Profile, dark: Boolean, saving: Boolean, screening: Screening?, change: Change) {
     val step = p.step
     var attempted by remember(step) { mutableStateOf(false) }
     val middle = step != Step.Welcome && !p.completed
@@ -118,18 +133,19 @@ private fun Setup(p: Profile, dark: Boolean, saving: Boolean, change: Change) {
             if (middle) IconButton(onClick = { back() }) { Glyph(Symbol.Back) }
             else Spacer(Modifier.size(48.dp))
             Spacer(Modifier.weight(1f))
-            if (!p.completed) {
-                Row(Modifier.semantics { contentDescription = "Step ${step.ordinal+1} of 4" },
+            if (middle) {
+                Row(Modifier.semantics { contentDescription = "Step ${step.ordinal} of 4" },
                     horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     repeat(4) {
                         Box(Modifier.size(20.dp,4.dp).clip(CircleShape)
-                            .background(if (it <= step.ordinal) colors.primary else colors.outline))
+                            .background(if (it < step.ordinal) colors.primary else colors.outline))
                     }
                 }
                 Spacer(Modifier.weight(1f))
-                TextButton(onClick = { go(p.advance(true)) }, contentPadding = PaddingValues(4.dp),
-                    modifier = Modifier.widthIn(min = 48.dp)) { Text("Skip") }
             }
+            TextButton(onClick = { go(p.advance(true)) }, enabled = !saving,
+                contentPadding = PaddingValues(4.dp),
+                modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)) { Text("Skip") }
         }
         AnimatedContent(targetState = p, contentKey = { it.step }, modifier = Modifier.weight(1f),
             transitionSpec = {
@@ -152,9 +168,12 @@ private fun Setup(p: Profile, dark: Boolean, saving: Boolean, change: Change) {
                     }
                     Step.About -> Measurements(page, change)
                     Step.Goals -> Goals(page, change)
-                    Step.Routine -> Routine(page, change)
+                    Step.Muscles -> MuscleTargets(page, change)
+                    Step.Level -> ExperienceChoices(page, screening, change)
                     Step.Home -> Unit
                 }
+                // Allow the last control to scroll clear of the floating assistant.
+                if (page.step != Step.Welcome) Spacer(Modifier.height(48.dp))
             }
         }
         if (!p.completed) {
@@ -163,7 +182,7 @@ private fun Setup(p: Profile, dark: Boolean, saving: Boolean, change: Change) {
                 val prefix = if (step == Step.About) "Select your" else "Select"
                 val fields = if (missing.size == 3) "age, height and weight" else missing.joinToString(" and ")
                 Text("$prefix $fields or tap Skip.",
-                    Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                    Modifier.padding(end = 48.dp).semantics { liveRegion = LiveRegionMode.Polite },
                     style = MaterialTheme.typography.bodyMedium, color = colors.error)
             }
             Button(onClick = {
@@ -174,7 +193,7 @@ private fun Setup(p: Profile, dark: Boolean, saving: Boolean, change: Change) {
                 } else go(next)
             }, enabled = !saving,
                 modifier = Modifier.padding(vertical = 16.dp).fillMaxWidth().heightIn(min = 56.dp)) {
-                Text(if (step == Step.Welcome || step == Step.Routine) "Get Started" else "Continue")
+                Text(if (step == Step.Welcome || step == Step.Level) "Get Started" else "Continue")
             }
         }
     }

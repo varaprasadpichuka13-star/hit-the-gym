@@ -66,6 +66,7 @@ data class Task(
     val unitLabel get() = when {
         exercise.timed -> "min"
         id == "plank" -> "sec"
+        perSide && id == "bulgarian_split_squat" -> "reps per leg"
         perSide -> "reps per side"
         else -> "reps"
     }
@@ -82,7 +83,7 @@ data class Workout(
     val site: Location, val gear: Set<Gear>, val budget: Int, val tasks: List<Task>,
     val phase: Phase = Phase.Planned, val light: Boolean = false, val index: Int = 0,
     val edits: List<String> = emptyList(), val readiness: String? = null,
-    val plannedTitle: String? = null, val estimated: Boolean = false
+    val plannedTitle: String? = null, val estimated: Boolean = false, val manual: Boolean = false
 ) {
     val ongoing get() = phase == Phase.Active || phase == Phase.Paused
     val current get() = tasks[index]
@@ -108,7 +109,8 @@ data class Journal(
     val clock: Countdown = Countdown(),
     val revision: Long = 0,
     val weekly: List<Workout> = emptyList(),
-    val alternate: Boolean = false
+    val alternate: Boolean = false,
+    val beginnerStart: LocalDate? = null
 ) {
     val active get() = sessions.singleOrNull { it.ongoing }
     fun matches(p: Profile) = weekly.isNotEmpty() && weekly.all { it.level == p.experience } &&

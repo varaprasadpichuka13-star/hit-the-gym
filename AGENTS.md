@@ -27,4 +27,8 @@ This repository is exclusively for the new Android fitness project for Sarvam Ye
 
 ## Finish each increment
 
-Run relevant tests. For Android changes check `adb devices -l` and test important flows on an authorized physical phone when available. Avoid uninstalling or clearing data without approval. Record automated tests, simulations, provider results and device observations separately. Document failures, untested paths, open issues and the next step in PROGRESS.md.
+Use the physical phone, no emulator. Run one Gradle command at a time with the project worker limits. Use Compose Live Edit when an attached Android Studio session supports it, otherwise use incremental debug builds. Avoid clean builds unless diagnosing a specific issue. Finish ADB transfers before rebuilding the same APK. Keep checks sequential and allow idle build processes to exit.
+
+On the owner's phone, update only the existing main Fitness app (`dev.resolution02.fitness`) in place. Never install separate test apps. Verify the APK application ID before updating. Preserve all saved data. Never uninstall the main app, clear its data or overwrite real answers for testing. If an update cannot preserve data, stop and report the issue. Use local automated tests for scenarios that require a fresh profile.
+
+Run relevant tests. For Android changes check `adb devices -l` and test important flows on an authorized physical phone when available. Record automated tests, simulations, provider results and device observations separately. Document failures, untested paths, open issues and the next step in PROGRESS.md.

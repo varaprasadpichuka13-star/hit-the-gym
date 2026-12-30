@@ -72,7 +72,7 @@ internal fun Catalogue(c: Trainer, menu: () -> Unit) {
         if (category != null) {
             PageHeader(category.name) { reset() }
         } else {
-            Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 20.dp, top = 8.dp),
+            Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 72.dp, top = 8.dp),
                 verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = menu) { Glyph(Symbol.Menu) }
                 OutlinedTextField(query, { query = it.take(80) }, Modifier.weight(1f),

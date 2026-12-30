@@ -21,6 +21,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.*
 import java.time.LocalDate
+import kotlinx.coroutines.flow.catch
 import java.time.format.DateTimeFormatter
 
 private val tabs = listOf(Symbol.Today, Symbol.Food, Symbol.Category, Symbol.Timer)
@@ -29,7 +30,7 @@ private enum class MenuPage(val title: String) {
 }
 
 @Composable
-fun Home(p: Profile, change: Change, store: JournalStore) {
+fun Home(p: Profile, change: Change, store: JournalStore, preview: () -> Unit) {
     val journal by store.state.collectAsState()
     val problem by store.problem.collectAsState()
     val saving by store.busy.collectAsState()
@@ -41,6 +42,7 @@ fun Home(p: Profile, change: Change, store: JournalStore) {
     var menuOpen by rememberSaveable { mutableStateOf(false) }
     var page by rememberSaveable { mutableStateOf<MenuPage?>(null) }
     var record by rememberSaveable { mutableStateOf<LocalDate?>(null) }
+    var viewedDay by remember(page, date) { mutableStateOf(date) }
     val pages = rememberSaveableStateHolder()
     val weeklyScroll = rememberSaveable(page, saver = ScrollState.Saver) { ScrollState(0) }
     val j = journal
@@ -94,16 +96,16 @@ fun Home(p: Profile, change: Change, store: JournalStore) {
                     Column(Modifier.weight(1f).verticalScroll(scroll)
                         .padding(horizontal = 20.dp, vertical = 8.dp)) {
                         if (page == MenuPage.Weekly) pages.SaveableStateProvider(MenuPage.Weekly.name) {
-                            WeeklyPlan(trainer) { page = MenuPage.Profile }
+                            WeeklyPlan(trainer, viewed = { viewedDay = it }) { page = MenuPage.Profile }
                         }
-                        else History(trainer, record)
+                        else History(trainer, record) { viewedDay = it }
                     }
                 }
             }
         } else if (page == MenuPage.Appearance) {
             Appearance(p.dark == true, { change(p.copy(dark = it)) }) { page = null }
         } else if (menuOpen) {
-            MenuScreen({ page = it }) { menuOpen = false }
+            MenuScreen({ page = it }, preview) { menuOpen = false }
         } else {
             if (tab != Symbol.Category) Header(tab == Symbol.Today, date, picked, { picked = it }) { menuOpen = true }
             Box(Modifier.weight(1f).widthIn(max = 560.dp).fillMaxWidth()) {
@@ -114,16 +116,7 @@ fun Home(p: Profile, change: Change, store: JournalStore) {
                         Symbol.Timer -> ScrollPage { TimerPage(trainer) }
                         else -> key(date, picked, j.active?.index, j.active?.phase, j.clock.restSince) {
                             ScrollPage {
-                                val selected = picked
-                                if (selected != null && selected != date) {
-                                    // Calendar browsing never substitutes a different session for today's checklist.
-                                    val past = selected < date
-                                    Link(if (past) "Workout history" else "Weekly plan") {
-                                        menuOpen = true
-                                        page = if (past) MenuPage.History else MenuPage.Weekly
-                                        record = selected.takeIf { past }
-                                    }
-                                } else TodayPage(trainer, {
+                                TodayPage(trainer, picked ?: date, {
                                     menuOpen = true
                                     page = MenuPage.Profile
                                 }, {
@@ -138,6 +131,21 @@ fun Home(p: Profile, change: Change, store: JournalStore) {
             BottomTabs(tab) { tab = it }
         }
     }
+    val screen = when {
+        detail != null -> "Exercise"
+        page != null -> page!!.title
+        menuOpen -> "Menu"
+        else -> tab.name
+    }
+    val day = when (screen) {
+        "Exercise" -> source ?: date
+        "Today" -> picked ?: date
+        "Weekly plan", "Workout history" -> viewedDay
+        else -> date
+    }
+    val checklist = remember(store) { store.checklist.catch { /* Leave the count unknown on read failure. */ } }
+    val marks by checklist.collectAsState(initial = null)
+    CoachButton(CoachContext(screen, p, j, day, date, detail, marks), if (menuOpen || detail != null) 12 else 76)
 }
 
 @Composable
@@ -151,6 +159,7 @@ private fun Header(showDate: Boolean, date: LocalDate, picked: LocalDate?, selec
         }
         IconButton(enabled = false, onClick = {}) { Glyph(Symbol.Search, colors.onSurfaceVariant) }
         IconButton(enabled = false, onClick = {}) { Glyph(Symbol.Notifications, colors.onSurfaceVariant) }
+        Spacer(Modifier.width(56.dp))
     }
 }
 
@@ -235,42 +244,50 @@ private fun BottomTabs(active: Symbol, select: (Symbol) -> Unit) {
 }
 
 @Composable
-fun PageHeader(title: String, back: () -> Unit) {
+fun PageHeader(title: String, reserveAssistant: Boolean = true, back: () -> Unit) {
     Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically) {
         IconButton(onClick = back) { Glyph(Symbol.Back) }
-        Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineMedium)
+        Text(title, Modifier.padding(end = if (reserveAssistant) 60.dp else 0.dp).semantics { heading() }, style = MaterialTheme.typography.headlineMedium)
     }
 }
 
 @Composable
 private fun FitnessProfile(p: Profile, change: Change, trainer: Trainer, back: () -> Unit) {
     Column(Modifier.widthIn(max = 560.dp).fillMaxSize()) {
-        PageHeader(MenuPage.Profile.title, back)
+        PageHeader(MenuPage.Profile.title, back = back)
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(20.dp)) {
-            if (!trainer.eligible && trainer.j.active == null) Prepare(trainer)
             Measurements(p, change)
             HorizontalDivider(Modifier.padding(vertical = 20.dp), color = colors.outline)
             Goals(p, change)
             HorizontalDivider(Modifier.padding(vertical = 24.dp), color = colors.outline)
-            Routine(p, change, trainer.j.screen.minutes, showTime = trainer.j.screen.time(p) != null || trainer.eligible)
+            MuscleTargets(p, change)
+            HorizontalDivider(Modifier.padding(vertical = 24.dp), color = colors.outline)
+            ExperienceChoices(p, trainer.j.screen, change)
+            HorizontalDivider(Modifier.padding(vertical = 24.dp), color = colors.outline)
+            Routine(p, change)
             HorizontalDivider(Modifier.padding(vertical = 20.dp), color = colors.outline)
-            Expand("Training preferences & health") { ScreeningFields(trainer, all = true) }
+            Expand("Training preferences & health") { ScreeningFields(trainer) }
         }
     }
 }
 
 @Composable
-private fun MenuScreen(open: (MenuPage) -> Unit, back: () -> Unit) {
-    Column(Modifier.widthIn(max = 560.dp).fillMaxSize().verticalScroll(rememberScrollState())) {
-        PageHeader("Menu", back)
-        MenuPage.entries.forEachIndexed { index, page ->
-            if (index > 0) HorizontalDivider(Modifier.padding(horizontal = 20.dp), color = colors.outline)
-            Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = { open(page) })
-                .heightIn(min = 60.dp).padding(horizontal = 20.dp),
-                verticalAlignment = Alignment.CenterVertically) {
-                Text(page.title, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
-                Glyph(Symbol.Next, colors.onSurfaceVariant, labelled = false)
+private fun MenuScreen(open: (MenuPage) -> Unit, preview: () -> Unit, back: () -> Unit) {
+    Column(Modifier.widthIn(max = 560.dp).fillMaxSize()) {
+        PageHeader("Menu", back = back)
+        Column(Modifier.verticalScroll(rememberScrollState())) {
+            if (BuildConfig.DEBUG) {
+                Box(Modifier.padding(horizontal = 20.dp)) { Link("Preview onboarding", preview) }
+            }
+            MenuPage.entries.forEachIndexed { index, page ->
+                if (index > 0) HorizontalDivider(Modifier.padding(horizontal = 20.dp), color = colors.outline)
+                Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = { open(page) })
+                    .heightIn(min = 60.dp).padding(horizontal = 20.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Text(page.title, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+                    Glyph(Symbol.Next, colors.onSurfaceVariant, labelled = false)
+                }
             }
         }
     }
@@ -278,9 +295,9 @@ private fun MenuScreen(open: (MenuPage) -> Unit, back: () -> Unit) {
 
 @Composable
 private fun Appearance(dark: Boolean, setDark: (Boolean) -> Unit, back: () -> Unit) {
-    Column(Modifier.widthIn(max = 560.dp).fillMaxSize().verticalScroll(rememberScrollState())) {
-        PageHeader(MenuPage.Appearance.title, back)
-        Column(Modifier.selectableGroup()) {
+    Column(Modifier.widthIn(max = 560.dp).fillMaxSize()) {
+        PageHeader(MenuPage.Appearance.title, back = back)
+        Column(Modifier.verticalScroll(rememberScrollState()).selectableGroup()) {
             listOf(false, true).forEach { option ->
                 Row(Modifier.fillMaxWidth().selectable(dark == option, role = Role.RadioButton,
                     onClick = { if (dark != option) setDark(option) }).heightIn(min = 52.dp)

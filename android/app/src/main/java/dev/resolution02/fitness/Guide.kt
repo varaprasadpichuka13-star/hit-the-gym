@@ -52,7 +52,7 @@ fun Guide(c: Trainer, w: Workout) {
     val e = task.exercise
     val more = w.tasks.drop(w.index + 1).firstOrNull { !it.skipped && !it.done }
     val resting = c.j.clock.restSince != null
-    Hint("${w.title}   /   Exercise ${w.index + 1} of ${w.tasks.size}")
+    Hint("${w.title.todayTitle()}   /   Exercise ${w.index + 1} of ${w.tasks.size}")
     Heading(e.name)
     Progress(w)
     if (w.phase == Phase.Paused) {
@@ -99,7 +99,7 @@ fun Guide(c: Trainer, w: Workout) {
 }
 
 @Composable
-private fun LogSet(c: Trainer, task: Task) {
+internal fun LogSet(c: Trainer, task: Task, submit: (TrainerAction.Record) -> Unit = { c.act(it) }) {
     val e = task.exercise
     var reps by rememberSaveable { mutableStateOf("") }
     var kg by rememberSaveable { mutableStateOf("") }
@@ -134,6 +134,6 @@ private fun LogSet(c: Trainer, task: Task) {
     val weightOk = kg.isEmpty() || load != null && load > 0 && load <= 1500
     if (!weightOk || reps.isNotEmpty() && !countOk) Hint("Check the amount you entered.", true)
     Action("Complete set", countOk && weightOk && effort != null && (e.timed || controlled != null)) {
-        c.act(TrainerAction.Record(n!!, load, band, effort!!, controlled ?: true))
+        submit(TrainerAction.Record(n!!, load, band, effort!!, controlled ?: true))
     }
 }

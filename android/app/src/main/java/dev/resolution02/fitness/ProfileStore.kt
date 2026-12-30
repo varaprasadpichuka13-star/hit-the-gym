@@ -22,6 +22,7 @@ private val imperialHeight = booleanPreferencesKey("inches")
 private val imperialWeight = booleanPreferencesKey("pounds")
 private val goals = stringSetPreferencesKey("goals")
 private val goalText = stringPreferencesKey("goal_other")
+private val targets = stringSetPreferencesKey("target_muscles")
 private val experience = stringPreferencesKey("experience")
 private val places = stringSetPreferencesKey("places")
 private val placeText = stringPreferencesKey("place_other")
@@ -30,7 +31,13 @@ private val workoutMinutes = intPreferencesKey("workout_minutes")
 
 fun Preferences.readProfile() = Profile(
     profileReminderDismissed = this[dismissed] ?: false,
-    step = if (this[complete] == true) Step.Home else this[step]?.let(Step::valueOf) ?: Step.Welcome,
+    step = when {
+        this[complete] == true -> Step.Home
+        // The old last page collected availability. Keep it and resume at the new question.
+        this[step] == "Routine" -> Step.Muscles
+        else -> Step.entries.find { it.name == this[step] } ?: Step.Welcome
+    },
+    targets = TargetMuscle.entries.filterTo(mutableSetOf()) { it.name in this[targets].orEmpty() },
     dark = this[theme], age = this[age], cm = this[height], kg = this[weight],
     inches = this[imperialHeight] ?: false, pounds = this[imperialWeight] ?: false,
     goals = this[goals].orEmpty().mapTo(mutableSetOf(), Goal::valueOf),
@@ -51,10 +58,11 @@ fun MutablePreferences.writeProfile(p: Profile) {
     put(age, p.age)
     put(height, p.cm)
     put(weight, p.kg)
-    put(imperialHeight, p.inches.takeIf { p.cm != null || !p.completed })
-    put(imperialWeight, p.pounds.takeIf { p.kg != null || !p.completed })
+    put(imperialHeight, p.inches)
+    put(imperialWeight, p.pounds)
     this[goals] = p.goals.map { it.name }.toSet()
     put(goalText, p.goalText.takeIf { Goal.Other in p.goals && it.isNotBlank() })
+    put(targets, p.targets.map { it.name }.toSet().ifEmpty { null })
     put(experience, p.experience?.name)
     this[places] = p.locations.map { it.name }.toSet()
     put(placeText, p.placeText.takeIf { Location.Other in p.locations && it.isNotBlank() })
@@ -65,6 +73,9 @@ fun MutablePreferences.writeProfile(p: Profile) {
 class FitnessApplication : Application() {
     val profileDisk by lazy { PreferenceDataStoreFactory.create {
         File(noBackupFilesDir, "profile.preferences_pb")
+    } }
+    val checklistDisk by lazy { PreferenceDataStoreFactory.create {
+        File(noBackupFilesDir, "checklist.preferences_pb")
     } }
     val journalDisk by lazy { PreferenceDataStoreFactory.create {
         File(noBackupFilesDir, "training.preferences_pb")

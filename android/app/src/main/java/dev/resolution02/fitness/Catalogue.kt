@@ -29,13 +29,15 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.semantics.*
 
 @Composable
-fun ExerciseRow(e: Exercise, subtitle: String, done: Boolean, run: () -> Unit) {
+fun ExerciseRow(e: Exercise, subtitle: String, done: Boolean, crossed: Boolean = false, run: () -> Unit) {
     Row(Modifier.fillMaxWidth().clip(corner).clickable(role = Role.Button, onClick = run)
         .heightIn(min = 64.dp).padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         ExerciseThumbnail(e, compact = true)
         Column(Modifier.weight(1f)) {
-            Text(e.name, style = MaterialTheme.typography.labelLarge)
+            Text(e.name, style = MaterialTheme.typography.labelLarge,
+                color = if (crossed) colors.onSurfaceVariant else Color.Unspecified,
+                textDecoration = if (crossed) androidx.compose.ui.text.style.TextDecoration.LineThrough else null)
             Hint(if (done) "Done · $subtitle" else subtitle)
         }
         Glyph(Symbol.Next, colors.onSurfaceVariant, false)
@@ -239,7 +241,7 @@ fun ExercisePage(c: Trainer, e: Exercise, w: Workout?, back: () -> Unit) {
     val task = w?.tasks?.firstOrNull { it.id == e.id }
     val type = MaterialTheme.typography
     Column(Modifier.widthIn(max = 560.dp).fillMaxSize()) {
-        PageHeader(e.name, back)
+        PageHeader(e.name, back = back)
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 12.dp)) {
             Column(Modifier.padding(horizontal = 20.dp)) {
                 ExerciseMedia(e, Modifier.fillMaxWidth().heightIn(max = 376.dp).aspectRatio(1.04f))

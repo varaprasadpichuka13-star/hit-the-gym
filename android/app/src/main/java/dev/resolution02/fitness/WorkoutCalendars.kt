@@ -20,6 +20,8 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -31,10 +33,16 @@ import java.time.format.TextStyle
 import java.time.temporal.WeekFields
 
 @Composable
-private fun DayMark(training: Boolean, ink: Color) {
+private fun DayMark(training: Boolean, ink: Color, phase: Phase?) {
     Canvas(Modifier.size(18.dp)) {
         val u = size.width / 20f
-        if (training) {
+        if (phase == Phase.Completed) {
+            drawLine(ink, Offset(2*u, 10*u), Offset(8*u, 16*u), 2*u, StrokeCap.Round)
+            drawLine(ink, Offset(8*u, 16*u), Offset(18*u, 4*u), 2*u, StrokeCap.Round)
+        } else if (phase == Phase.Active || phase == Phase.Paused || phase == Phase.Partial) {
+            drawCircle(ink, 8*u, style = Stroke(2*u))
+            drawCircle(ink, 3*u)
+        } else if (training) {
             fun line(x: Int, y: Int, end: Int) =
                 drawLine(ink, Offset(x*u, y*u), Offset(x*u, end*u), 2*u, StrokeCap.Round)
             drawLine(ink, Offset(u, 10*u), Offset(19*u, 10*u), 2*u)
@@ -55,10 +63,11 @@ private fun DayMark(training: Boolean, ink: Color) {
 }
 
 @Composable
-fun WeeklyPlan(c: Trainer, setup: () -> Unit) {
+fun WeeklyPlan(c: Trainer, viewed: (LocalDate) -> Unit = {}, setup: () -> Unit) {
     val program = gymProgram(c.p.experience)
     if (program == null) {
         Heading("Set up your week")
+        Hint("Choose your experience in Fitness Profile to see your weekly plan.")
         Spacer(Modifier.height(16.dp))
         Action("Open Fitness Profile", run = setup)
         return
@@ -66,19 +75,33 @@ fun WeeklyPlan(c: Trainer, setup: () -> Unit) {
     val locale = LocalConfiguration.current.locales[0]
     val start = c.today.with(DayOfWeek.MONDAY)
     val week = (0L..6L).map(start::plusDays)
-    val weekly = if (c.eligible) week.associateWith(c.j::on) else emptyMap()
+    val eligible = c.eligible
+    val weekly = week.associateWith { date ->
+        if (eligible) c.j.on(date) else c.j.sessions.singleOrNull { w ->
+            w.date == date && w.level == program.level && w.hasProgress &&
+                (w.matchesTargets(program.dayFor(date.dayOfWeek, 1, false)) ||
+                    w.matchesTargets(program.days.getValue(date.dayOfWeek)))
+        }
+    }
+    val windowWidth = LocalWindowInfo.current.containerSize.width
+    val compact = with(LocalDensity.current) { windowWidth < 360.dp.roundToPx() || fontScale > 1.15f }
+    var fullSets by rememberSaveable(program.id, c.j.beginnerStart) { mutableStateOf(c.j.beginnerWeek(c.today) >= 3) }
     if (!c.eligible) {
         Heading("${c.p.experience?.name} program preview")
         Hint(c.j.activationIssue(c.p) ?: "Finish Fitness Profile to check your program.")
     }
-    var chosen by rememberSaveable(c.today, c.j.signature) { mutableStateOf(c.today.dayOfWeek) }
+    var chosen by rememberSaveable(c.today, c.j.signature) {
+        mutableStateOf((0L..6L).map { c.today.plusDays(it).dayOfWeek }.first { it in program.gymDays })
+    }
+    LaunchedEffect(chosen) { viewed(start.with(chosen)) }
     Row(Modifier.fillMaxWidth()) {
         repeat(7) { index ->
             val date = start.plusDays(index.toLong())
             val day = date.dayOfWeek
             val selected = day == chosen
-            val draft = program.days[day]
-            val training = weekly[date] != null || !c.eligible && draft?.session == true
+            val draft = program.days.getValue(day)
+            val training = weekly[date] != null || !eligible && draft.session
+            val phase = weekly[date]?.phase
             val fill by animateColorAsState(if (selected) colors.primary else colors.background, tween(160))
             val ink by animateColorAsState(when {
                 selected -> colors.onPrimary
@@ -90,36 +113,39 @@ fun WeeklyPlan(c: Trainer, setup: () -> Unit) {
                 .semantics {
                     contentDescription = day.getDisplayName(TextStyle.FULL, locale)
                     stateDescription = when {
-                        training && c.eligible -> "Workout day"
-                        training -> "Workout preview"
-                        else -> draft?.title ?: "Rest day"
+                        phase != null && phase != Phase.Planned -> phase.name
+                        training && date > c.today -> "Upcoming · ${draft.title}"
+                        training && eligible -> "Workout day · ${weekly[date]?.title}"
+                        training -> "Workout preview · ${draft.title}"
+                        else -> draft.title
                     }
                 }.padding(vertical = 10.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(day.getDisplayName(TextStyle.SHORT, locale).take(3), color = ink,
+                Text(day.getDisplayName(TextStyle.SHORT, locale).take(if (compact) 2 else 3), color = ink,
                     style = MaterialTheme.typography.labelMedium, maxLines = 1)
                 Text(date.dayOfMonth.toString(), color = ink, style = MaterialTheme.typography.labelLarge)
-                DayMark(training, ink)
+                DayMark(training, ink, phase)
             }
         }
     }
+    if (program.level == Experience.Beginner) BeginnerWeekChoice(c)
     HorizontalDivider(Modifier.padding(top = 16.dp), color = colors.outline)
     Crossfade(chosen, animationSpec = tween(160), label = "Weekday") { day ->
         val date = start.plusDays(day.value - 1L)
         val workout = weekly[date]
-        val draft = program.days[day]
+        val draft = program.dayFor(day, if (fullSets) 3 else 1, fullSets)
         Column(Modifier.fillMaxWidth()) {
             Row(Modifier.fillMaxWidth().padding(top = 20.dp, bottom = 8.dp),
                 verticalAlignment = Alignment.CenterVertically) {
                 val title = when {
                     workout != null -> workout.title
-                    !c.eligible || draft?.session == false -> draft?.title ?: "Rest day"
+                    !c.eligible || !draft.session -> draft.title
                     else -> "Rest day"
                 }
                 Text(title, Modifier.weight(1f).semantics { heading() },
                     style = MaterialTheme.typography.titleLarge)
-                if (workout != null) Hint("~${workout.minutes} min")
+                if (c.eligible && workout != null && !workout.manual) Hint("~${workout.minutes} min")
             }
             if (workout != null) {
                 if (workout.finished || workout.phase != Phase.Planned) Hint(
@@ -133,17 +159,27 @@ fun WeeklyPlan(c: Trainer, setup: () -> Unit) {
                     }
                     MovementRow(task.exercise, task.instructions + status) { c.open(task.id, date) }
                 }
-                if (date == c.today && c.j.active == null && workout.phase == Phase.Planned &&
+                if (c.eligible && date == c.today && c.j.active == null && workout.phase == Phase.Planned &&
                     workout.tasks.none { it.checked } && c.j.compatibleWorkout(c.p, workout)) Start(c, workout)
-            } else if (!c.eligible) {
-                draft?.pending?.let { Hint(it) }
-                if (draft?.session == true) {
-                    Hint("60 min target · Warm-up 8 · Main 42 · Conditioning up to 5 · Cool-down 5")
-                    Hint("Final duration pending")
+            } else if (!c.eligible && draft.session) {
+                if (date > c.today) Hint("Upcoming")
+                if (program.level == Experience.Beginner) {
+                    Hint("Preview sets")
+                    ChoiceGroup(listOf(false, true), setOf(fullSets),
+                        { if (it) "Week 3+" else "Weeks 1–2" }) { fullSets = it }
+                    if (fullSets) Hint("Use these sets only if you’ve recovered well. Otherwise keep two sets.")
                 }
-                draft?.work?.forEach { item ->
+                draft.work.forEach { item ->
                     MovementRow(item.exercise, item.instructions) { c.open(item.id, null) }
                 }
+            }
+            if (draft.session) {
+                HorizontalDivider(Modifier.padding(top = 12.dp), color = colors.outline)
+                Label("Training guidance")
+                Hint(program.level.trainingNotes)
+                Label("Session target · 60 min")
+                Hint(program.timing.description)
+                if (!eligible) Hint("Actual time varies. Guided sessions are waiting for approved routines and safety checks.")
             }
         }
     }
@@ -227,9 +263,10 @@ private fun RowScope.Statistic(value: String, label: String) {
 }
 
 @Composable
-fun History(c: Trainer, initial: LocalDate?) {
+fun History(c: Trainer, initial: LocalDate?, viewed: (LocalDate) -> Unit = {}) {
     val stats = remember(c.j.sessions, c.today) { HistorySummary(c.j.sessions, c.today) }
     var selected by rememberSaveable(initial) { mutableStateOf(initial ?: stats.days.keys.maxOrNull() ?: c.today) }
+    LaunchedEffect(selected) { viewed(selected) }
     val month = YearMonth.from(selected)
     val locale = LocalConfiguration.current.locales[0]
     Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {

@@ -10,6 +10,7 @@ import java.time.LocalDate
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -32,7 +33,7 @@ private fun JSONObject.strings(key: String) = getJSONArray(key).let { a -> List(
 private fun JSONObject.equipment() = strings("gear").mapTo(mutableSetOf(), Gear::valueOf)
 
 internal fun Journal.encode(): String = obj("version" to 1, "revision" to revision, "signature" to signature,
-    "alternate" to alternate, "changes" to changes,
+    "alternate" to alternate, "changes" to changes, "beginner_start" to beginnerStart,
     "screen" to with(screen) { obj("activity" to activity, "gear" to gear.map { it.name },
         "minutes" to minutes, "place" to place, "days" to days.map { it.name },
         "goal" to emphasis, "checked" to checked,
@@ -45,7 +46,7 @@ private fun encodeWorkout(w: Workout) =
         obj("day" to w.date, "split" to w.split, "level" to w.level, "goal" to w.goal, "site" to w.site,
             "gear" to w.gear.map { it.name }, "budget" to w.budget, "phase" to w.phase, "light" to w.light,
             "index" to w.index, "edits" to w.edits, "ready" to w.readiness,
-            "title" to w.plannedTitle, "estimate" to w.estimated,
+            "title" to w.plannedTitle, "estimate" to w.estimated, "manual" to w.manual,
             "tasks" to w.tasks.map { t ->
                 obj("id" to t.id, "sets" to t.sets, "low" to t.low, "high" to t.high, "rest" to t.rest,
                     "skip" to t.skipped, "checked" to t.checked, "per_side" to t.perSide, "block" to t.block, "logs" to t.logs.map {
@@ -74,7 +75,8 @@ internal fun decode(raw: String): Journal = with(JSONObject(raw)) {
         it.date < today || it.hasProgress || it.edits.isNotEmpty()
     }
     Journal(s, records, getString("signature"), strings("changes"), timer, getLong("revision"),
-        if (has("weekly")) list("weekly", ::decodeWorkout) else emptyList(), optBoolean("alternate"))
+        if (has("weekly")) list("weekly", ::decodeWorkout) else emptyList(), optBoolean("alternate"),
+        str("beginner_start")?.let(LocalDate::parse))
 }
 
 private fun decodeWorkout(w: JSONObject): Workout {
@@ -91,13 +93,33 @@ private fun decodeWorkout(w: JSONObject): Workout {
             Experience.valueOf(w.getString("level")), Goal.valueOf(w.getString("goal")),
             Location.valueOf(w.getString("site")), w.equipment(), w.getInt("budget"), tasks,
             Phase.valueOf(w.getString("phase")), w.getBoolean("light"), w.getInt("index"),
-            w.strings("edits"), w.str("ready"), w.str("title"), w.optBoolean("estimate")).also { require(it.index in tasks.indices) }
+            w.strings("edits"), w.str("ready"), w.str("title"), w.optBoolean("estimate"), w.optBoolean("manual")).also { require(it.index in tasks.indices) }
 }
 
 private val journalKey = stringPreferencesKey("journal_v1")
 
 class JournalStore(app: Application) : AndroidViewModel(app) {
     private val disk = (app as FitnessApplication).journalDisk
+    private val checklistDisk = (app as FitnessApplication).checklistDisk
+    private val checklistKey = stringSetPreferencesKey("plan_checks_v1")
+    val checklist = checklistDisk.data.map { it[checklistKey].orEmpty() }
+    val checklistError = MutableStateFlow(false)
+
+    fun togglePlanItem(key: String) {
+        viewModelScope.launch {
+            try {
+                checklistDisk.edit { prefs ->
+                    val checked = prefs[checklistKey].orEmpty()
+                    prefs[checklistKey] = if (key in checked) checked - key else checked + key
+                }
+                checklistError.value = false
+            } catch (ex: Exception) {
+                if (ex is CancellationException) throw ex
+                checklistError.value = true
+            }
+        }
+    }
+
     val state = MutableStateFlow<Journal?>(null)
     val busy = MutableStateFlow(false)
     val problem = MutableStateFlow<String?>(null)

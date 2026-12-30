@@ -17,27 +17,20 @@ import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 private enum class Measure { Age, Height, Weight }
-private const val CM_PER_INCH = 2.54
-private const val KG_PER_LB = 0.45359237
-
 @Composable
-fun Measurements(p: Profile, change: Change, ageOnly: Boolean = false) {
+fun Measurements(p: Profile, change: Change) {
     var editing by remember { mutableStateOf<Measure?>(null) }
-    if (p.completed && !ageOnly) Heading("About You") else if (!ageOnly) {
-        Heading("Tell us about yourself.")
-        Text("Select all three or tap Skip.", color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
-        Spacer(Modifier.height(16.dp))
-    }
-    Measure.entries.filter { !ageOnly || it == Measure.Age }.forEach { field ->
+    SetupTitle(p, "About You", "Tell us about yourself.")
+    Measure.entries.forEach { field ->
         val range = when (field) {
-            Measure.Age -> 1..120
-            Measure.Height -> if (p.inches) 12..108 else 30..275
-            Measure.Weight -> if (p.pounds) 11..1103 else 5..500
+            Measure.Age -> ages
+            Measure.Height -> if (p.inches) inchesRange else centimeters
+            Measure.Weight -> if (p.pounds) poundsRange else kilograms
         }
         val current = when (field) {
-            Measure.Age -> p.age
-            Measure.Height -> p.cm?.let { (if (p.inches) it / CM_PER_INCH else it).roundToInt() }
-            Measure.Weight -> p.kg?.let { (if (p.pounds) it / KG_PER_LB else it).roundToInt() }
+            Measure.Age -> p.age?.takeIf { it in range }
+            Measure.Height -> p.cm?.takeIf { it.isFinite() }?.let { (if (p.inches) it / CM_PER_INCH else it).roundToInt() }
+            Measure.Weight -> p.kg?.takeIf { it.isFinite() }?.let { (if (p.pounds) it / KG_PER_LB else it).roundToInt() }
         }
         fun display(n: Int) = when (field) {
             Measure.Age -> "$n years"
@@ -61,12 +54,13 @@ fun Measurements(p: Profile, change: Change, ageOnly: Boolean = false) {
             }
         }
         Row(Modifier.fillMaxWidth().clip(corner).border(1.dp, colors.outline, corner)
+            .semantics { contentDescription = field.name }
             .clickable(role = Role.Button) { editing = field }.heightIn(min = 60.dp).padding(16.dp),
             verticalAlignment = Alignment.CenterVertically) {
             val empty = if (p.completed) "Not set" else "Select ${field.name.lowercase()}"
             Text(current?.let(::display) ?: empty, Modifier.weight(1f),
                 color = if (current == null) colors.onSurfaceVariant else colors.onSurface)
-            Text("⌄", style = MaterialTheme.typography.titleLarge)
+            Text("⌄", Modifier.clearAndSetSemantics { }, style = MaterialTheme.typography.titleLarge)
         }
         Spacer(Modifier.height(12.dp))
         if (editing == field) {
@@ -99,7 +93,7 @@ private fun Units(first: String, second: String, imperial: Boolean, update: (Boo
 @Composable
 private fun Wheel(title: String, range: IntRange, initial: Int, clearable: Boolean,
                   label: (Int) -> String, close: () -> Unit, set: (Int?) -> Unit) {
-    val state = rememberLazyListState(initial - range.first)
+    val state = rememberLazyListState(initial.coerceIn(range) - range.first)
     val scope = rememberCoroutineScope()
     val row = with(LocalDensity.current) { 32.sp.toDp().coerceAtLeast(52.dp) }
     val chosen by remember { derivedStateOf { range.first + state.firstVisibleItemIndex + if (state.firstVisibleItemScrollOffset > (state.layoutInfo.visibleItemsInfo.firstOrNull()?.size ?: 0) / 2) 1 else 0 } }
@@ -121,7 +115,7 @@ private fun Wheel(title: String, range: IntRange, initial: Int, clearable: Boole
             }
         }
     }, confirmButton = {
-        Button(onClick = { set(chosen) }, enabled = !state.isScrollInProgress) { Text("Set") }
+        Button(onClick = { set(chosen.coerceIn(range)) }, enabled = !state.isScrollInProgress) { Text("Set") }
     }, dismissButton = {
         Row {
             if (clearable) TextButton(onClick = { set(null) }) { Text("Clear") }

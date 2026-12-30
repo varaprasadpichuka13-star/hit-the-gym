@@ -10,8 +10,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.semantics.*
+import kotlinx.coroutines.flow.catch
 import java.time.LocalDate
-import java.time.DayOfWeek
 import java.time.format.DateTimeFormatter
 
 class Trainer(val p: Profile, val j: Journal, val today: LocalDate, val store: JournalStore,
@@ -71,169 +71,213 @@ fun Confirm(title: String, message: String, dismiss: () -> Unit, accept: () -> U
         dismissButton = { TextButton(onClick = dismiss) { Text("Cancel") } })
 }
 
-private fun <T> Set<T>.flip(value: T) = if (value in this) this - value else this + value
-
 @Composable
-fun ScreeningFields(c: Trainer, all: Boolean = false) {
+fun ScreeningFields(c: Trainer) {
     val p = c.p
     val s = c.j.screen
-    fun edit(next: Screening) = c.store.edit(next)
-    if (!all && p.age == null) {
-        Measurements(p, c.change, ageOnly = true)
-        return
-    }
-    val warning = s.warning(p)
-    if (warning != null) {
-        Hint(warning, true)
-        if (!all) {
-            Hint("Review your answers in Menu → Fitness Profile → Training preferences & health.")
-            return
-        }
-    }
+    s.warning(p)?.let { Hint(it, true) }
     for (flag in Flag.entries) {
-        if (!all && flag in s.flags) continue
         Text(flag.question, Modifier.padding(top = 8.dp))
         ChoiceGroup(listOf(false, true), setOfNotNull(s.flags[flag]), { if (it) "Yes" else "No" }) {
-            edit(s.copy(flags = s.flags + (flag to it)))
+            c.store.edit(s.copy(flags = s.flags + (flag to it)))
         }
-        if (!all) return
     }
-    if (all || s.activity == null) {
-        Label("Recent activity")
-        ChoiceGroup(ActivityLevel.entries, listOfNotNull(s.activity).toSet(), { it.label }) { edit(s.copy(activity = it)) }
-        if (!all) return
+    Label("Recent activity")
+    ChoiceGroup(ActivityLevel.entries, setOfNotNull(s.activity), { it.label }) {
+        c.store.edit(s.copy(activity = it))
     }
-    if (!all && p.experience == null) {
-        Label("Workout experience")
-        ChoiceGroup(Experience.entries, emptySet(), { it.name }) { c.change(p.copy(experience = it)) }
-        return
-    }
-    if (!all && p.goals.isEmpty()) {
-        Label("Main goal")
-        ChoiceGroup(Goal.entries, emptySet(), { it.label }) { c.change(p.toggle(it)) }
-        return
-    }
-    if (p.goals.size > 1 && (all || s.goal(p) == null)) {
+    if (p.goals.size > 1) {
         Label("Which goal comes first?")
-        ChoiceGroup(p.goals.sorted(), setOfNotNull(s.goal(p)), { it.label }) { edit(s.copy(emphasis = it)) }
-        if (!all) return
-    }
-    if (!all && p.locations.isEmpty()) {
-        Label("Where will you train?")
-        ChoiceGroup(listOf(Location.Gym, Location.Home, Location.Outdoors), emptySet(), { it.name }) {
-            c.change(p.toggle(it))
+        ChoiceGroup(p.goals.sorted(), setOfNotNull(s.goal(p)), { it.label }) {
+            c.store.edit(s.copy(emphasis = it))
         }
-        return
     }
-    if (s.places(p).size > 1 && (all || s.site(p) == null)) {
+    if (s.places(p).size > 1) {
         Label("Usual setting for this plan")
-        ChoiceGroup(s.places(p), setOfNotNull(s.site(p)), { it.name }) { edit(s.copy(place = it)) }
-        if (!all) return
+        ChoiceGroup(s.places(p), setOfNotNull(s.site(p)), {
+            if (it == Location.Outdoors) "Outdoor" else it.name
+        }) { c.store.edit(s.copy(place = it)) }
     }
-    if (all || s.time(p) == null) {
-        Label("Time per workout")
-        ChoiceGroup(durations, setOfNotNull(s.minutes), { "$it min" }) { edit(s.copy(minutes = it)) }
-        if (!all) return
+    s.checked?.let { Hint("Updated ${it.short()} · saved on this phone") }
+}
+
+private val workoutVariant = Regex(" [ABC]$")
+internal fun String.todayTitle() = replace(workoutVariant, "")
+
+@Composable
+internal fun BeginnerWeekChoice(c: Trainer) {
+    if (c.j.active != null || c.eligible) return
+    val week = c.j.beginnerWeek(c.today)
+    var open by rememberSaveable { mutableStateOf(false) }
+    Link(if (c.j.beginnerStart == null) "Choose starting week" else "Beginner · Week $week") { open = true }
+    if (!open) return
+    var choice by remember { mutableIntStateOf(week.coerceAtMost(3)) }
+    AlertDialog(onDismissRequest = { open = false }, title = { Text("Starting week") }, text = {
+        Column(Modifier.verticalScroll(rememberScrollState())) {
+            Hint("Choose your week for this Monday to Sunday. It advances each Monday. Saved workouts stay the same.")
+            ChoiceGroup(listOf(1, 2, 3), setOf(choice), { if (it == 3) "Week 3+" else "Week $it" }) { choice = it }
+            Hint("Weeks 1–2 use two sets. From week 3, only add sets if you’ve recovered well.")
+        }
+    }, confirmButton = {
+        TextButton(onClick = {
+            c.act(TrainerAction.SetBeginnerWeek(choice))
+            open = false
+        }) { Text("Save week") }
+    }, dismissButton = { TextButton(onClick = { open = false }) { Text("Cancel") } })
+}
+
+@Composable
+fun TodayPage(c: Trainer, date: LocalDate, setup: () -> Unit, weekly: () -> Unit) {
+    val saved = c.j.sessions.singleOrNull { it.date == date && it.hasProgress }
+    val beginner = c.p.experience == Experience.Beginner
+    val week = if (beginner) c.j.beginnerWeek(date) else 1
+    var recovered by rememberSaveable(date, c.p.experience, c.j.beginnerStart) { mutableStateOf(false) }
+    val preview = gymProgram(c.p.experience)?.dayFor(date.dayOfWeek, week, recovered)
+    val snapshot = saved?.takeIf { workout ->
+        workout.manual && workout.level == c.p.experience && preview?.session == true &&
+            (workout.matchesTargets(preview) || workout.matchesTargets(
+                requireNotNull(gymProgram(workout.level)).days.getValue(date.dayOfWeek)))
     }
-    Label("Available days")
-    Hint(if ((p.days ?: 0) > 0) "Choose ${p.days} days. Rest days are built in." else "Choose the days that usually work.")
-    ChoiceGroup(DayOfWeek.entries, s.days, { it.name.take(3).lowercase().replaceFirstChar(Char::uppercase) }) {
-        val next = s.days.flip(it)
-        edit(s.copy(days = next))
+    val assigned = if (c.eligible) c.j.on(date) else null
+    val recent = date in c.today.minusDays(7)..c.today
+    val items = when {
+        !recent -> emptyList()
+        assigned != null -> assigned.tasks.map { it.exercise to it.instructions }
+        c.eligible -> emptyList()
+        snapshot != null -> snapshot.tasks.map { it.exercise to it.instructions }
+        else -> preview?.work.orEmpty().map { it.exercise to it.instructions }
     }
-    if (p.days == null && !all && s.days.isNotEmpty()) {
-        Action("Use ${s.days.size} gym days per week", s.days.size in 3..6) {
-            c.change(p.copy(days = s.days.size))
+    val title = (assigned?.title ?: snapshot?.title ?: preview?.title)?.todayTitle()
+    if (date < c.today) {
+        val records = saved?.tasks.orEmpty().filter { it.recorded || it.skipped }
+        if (recent && title != null) {
+            Heading(title)
+            PlanChecklist(c, date, items)
+            Label("Workout history")
+            if (saved != null && saved.title.todayTitle() != title && records.isNotEmpty()) Hint(saved.title.todayTitle())
+        } else Heading(saved?.title?.todayTitle()?.takeIf { records.isNotEmpty() || saved.phase == Phase.Skipped } ?: "Workout history")
+        Hint(date.short())
+        if (saved?.phase == Phase.Skipped) Hint("Workout skipped")
+        else if (records.isEmpty()) Hint("No workout recorded")
+        records.forEach { task ->
+            val status = when {
+                task.skipped && task.logs.isEmpty() -> "Skipped"
+                task.skipped -> "Remaining sets skipped"
+                task.checked && !task.done -> "Previously checked"
+                task.done -> "Done"
+                else -> "Partial"
+            }
+            ExerciseRow(task.exercise, "$status · ${task.logs.size} of ${task.sets} sets logged", false) {
+                c.open(task.id, date)
+            }
+            if (task.logs.isNotEmpty()) Hint(task.summary())
         }
         return
     }
-    if (!all && (s.days.isEmpty() || (p.days != 0 && p.days != s.days.size))) return
-    Label("Equipment you can use")
-    ChoiceGroup(Gear.entries.filter { !it.gymOnly || s.site(p) == Location.Gym }, s.gear, { it.label }) {
-        edit(s.copy(gear = if (it == Gear.None) setOf(it) else (s.gear - Gear.None).flip(it)))
-    }
-    if (all) s.checked?.let { Hint("Updated ${it.short()} · saved on this phone") }
-}
-
-@Composable
-fun Prepare(c: Trainer) {
-    val s = c.j.screen
-    val p = c.p
-    Heading(if (c.j.weekly.isEmpty()) "Your first workout" else "Your weekly plan")
-    if (c.j.canActivate(p)) {
-        Hint("Your plan will save automatically when you leave Fitness Profile.")
-    } else if (s.ready(p)) {
-        c.j.activationIssue(p)?.let { Hint(it) }
-    } else if (s.warning(p) == null) Hint("A quick check before we plan. Your answers stay on this phone.")
-    ScreeningFields(c)
-}
-
-@Composable
-fun TodayPage(c: Trainer, setup: () -> Unit, weekly: () -> Unit) {
-    val date = c.today
+    val today = date == c.today
     val active = c.j.active
-    if (active != null && (active.date != c.today || !c.eligible || !c.j.compatibleWorkout(c.p, active))) {
+    if (today && active != null && (active.date != date || !c.eligible || !c.j.compatibleWorkout(c.p, active))) {
         Heading("Workout on hold")
         Hint(c.j.screen.warning(c.p) ?: "Save your progress before planning again.", true)
         Finish(c, active)
         return
     }
-    val saved = c.j.sessions.firstOrNull { it.date == date && it.hasProgress }
-    if (!c.eligible) {
-        if (saved != null) {
-            WorkoutChecklist(c, saved)
-            Spacer(Modifier.height(12.dp))
+    if (c.eligible) {
+        val workout = c.j.on(date)
+        if (workout == null) Heading(preview?.takeUnless { it.session }?.title ?: "Rest day")
+        else if (!today) {
+            Heading(workout.title.todayTitle())
+            Hint("About ${workout.minutes} min")
+            workout.tasks.forEach { task ->
+                ExerciseRow(task.exercise, task.instructions, false) { c.open(task.id, date) }
+            }
+        } else {
+            val compatible = c.j.compatibleWorkout(c.p, workout)
+            if (workout.ongoing) Guide(c, workout)
+            if (!compatible) Hint("This saved workout needs different equipment or profile settings.")
+            if (!workout.ongoing) Heading(workout.title.todayTitle())
+            PlanChecklist(c, date, items)
+            WorkoutChecklist(c, workout)
+            if (compatible && workout.phase == Phase.Planned && active == null &&
+                workout.tasks.none { it.checked }) Start(c, workout)
         }
-        if (c.j.canActivate(c.p)) {
-            CircularProgressIndicator()
-            return
-        }
-        val issue = c.j.activationIssue(c.p)
-        val preview = gymProgram(c.p.experience)?.days?.get(date.dayOfWeek)
-        if (saved == null) Heading(preview?.title ?: "Set up your weekly plan")
-        issue?.let { Hint(it, c.j.screen.warning(c.p) != null) }
-        if (preview != null) Link("View weekly plan", weekly)
-        if (preview == null || !c.j.screen.ready(c.p)) Action("Open Fitness Profile", run = setup)
         return
     }
-    val workout = c.j.on(date)
-    if (workout == null || workout.phase == Phase.Skipped) {
-        Heading(gymProgram(c.p.experience)?.days?.get(date.dayOfWeek)?.takeUnless { it.session }?.title ?: "Rest day")
-        return
+    val manual = if (today) c.j.manualDay(c.p, date, recovered) else null
+    val diary = saved?.takeIf { today } ?: manual
+    Heading(title ?: "Set up your weekly plan")
+    if (c.p.experience == null) Hint("Choose your experience in Fitness Profile to see your weekly plan.")
+    if (beginner && today && preview?.session == true && saved == null) BeginnerWeekChoice(c)
+    if (beginner && week >= 3 && manual != null && saved == null) {
+        Choice("I’ve recovered well · Use full sets", recovered) { recovered = !recovered }
     }
-    val compatible = c.j.compatibleWorkout(c.p, workout)
-    if (!compatible && workout.phase == Phase.Planned) {
-        Hint("This saved workout needs different equipment or profile settings.")
+    if (today) {
+        PlanChecklist(c, date, items)
+        if (diary != null) {
+            if (diary.hasProgress) Progress(diary)
+            Expand("Workout log") {
+                if (diary.title.todayTitle() != title) Label(diary.title.todayTitle())
+                WorkoutChecklist(c, diary, manual != null, recovered)
+            }
+        }
+    } else {
+        preview?.work?.forEach { item ->
+            ExerciseRow(item.exercise, item.instructions, false) { c.open(item.id, null) }
+        }
     }
-    if (workout.ongoing) Guide(c, workout) else WorkoutChecklist(c, workout, editable = compatible)
+    if (preview?.session == true) {
+        Hint(c.j.activationIssue(c.p) ?: "Program preview", c.j.screen.warning(c.p) != null)
+    }
+    if (preview != null) Link("View weekly plan", weekly)
+    if (preview == null || !c.j.screen.ready(c.p) || c.j.screen.site(c.p) != Location.Gym)
+        Action("Open Fitness Profile", run = setup)
 }
 
 @Composable
-fun WorkoutChecklist(c: Trainer, workout: Workout, editable: Boolean = false) {
-    val date = workout.date
-    val tasks = workout.tasks.withIndex().filterNot { it.value.skipped }
-    val completed = tasks.count { it.value.complete }
-    val canCheck = editable && workout.phase == Phase.Planned && c.j.active == null
-    Heading(workout.title)
-    Hint("About ${workout.minutes} min")
-    LinearProgressIndicator(progress = { if (tasks.isEmpty()) 0f else completed.toFloat() / tasks.size },
-        modifier = Modifier.fillMaxWidth(), trackColor = colors.outline)
-    Hint("$completed of ${tasks.size} exercises done")
-    tasks.forEach { (index, task) ->
+private fun WorkoutChecklist(c: Trainer, workout: Workout, manual: Boolean = false, recovered: Boolean = false) {
+    var expanded by rememberSaveable(workout.date, workout.level) { mutableIntStateOf(-1) }
+    if (!workout.ongoing) {
+        if (!workout.manual) {
+            Hint("About ${workout.minutes} min")
+            Progress(workout)
+        }
+    }
+    Hint("${workout.tasks.count { it.done }} of ${workout.tasks.size} exercises done")
+
+    workout.tasks.forEachIndexed { index, task ->
+        val available = c.j.screen.available(c.p).containsAll(task.exercise.requiredGear)
+        val editable = manual && !task.done && !task.skipped
+        val status = when {
+            task.skipped -> " · Remaining sets skipped"
+            task.checked && !task.done -> " · Previously checked"
+            else -> ""
+        }
+        val target = task.instructions
         Row(verticalAlignment = Alignment.CenterVertically) {
-            if (canCheck || task.complete) {
-                Checkbox(task.complete, if (canCheck && !task.done) {
-                    { value -> c.act(TrainerAction.Check(index, value)) }
-                } else null, modifier = Modifier.semantics { contentDescription = "Mark ${task.exercise.name} done" })
-            }
             Box(Modifier.weight(1f)) {
-                ExerciseRow(task.exercise, task.instructions, task.complete) { c.open(task.id, date) }
+                ExerciseRow(task.exercise, "$target · ${task.logs.size}/${task.sets} sets$status", task.done) {
+                    c.open(task.id, workout.date)
+                }
+            }
+        }
+        if (task.logs.isNotEmpty()) Hint(task.summary())
+        if (editable) Link(if (expanded == index) "Cancel" else "Log set for ${task.exercise.name}") {
+            expanded = if (expanded == index) -1 else index
+        }
+        if (editable && expanded == index) key(index, task.logs.size) {
+            if (available) {
+                Label("Set ${task.logs.size + 1} of ${task.sets}")
+                LogSet(c, task) { c.act(TrainerAction.ManualSet(index, it, recovered)) }
+            } else Hint("Check your equipment in Fitness Profile.")
+            var skip by remember { mutableStateOf(false) }
+            Link("Skip remaining sets") { skip = true }
+            if (skip) Confirm("Skip remaining sets?", "Recorded sets stay saved.", { skip = false }) {
+                skip = false
+                c.act(TrainerAction.ManualSet(index, null, recovered))
             }
         }
     }
-    workout.tasks.filter { it.skipped }.forEach { Hint("${it.exercise.name} · Remaining sets skipped") }
-    if (canCheck && workout.tasks.none { it.checked }) Start(c, workout)
-    if (workout.phase != Phase.Planned) Hint(workout.phase.name)
+    if (workout.phase != Phase.Planned && !manual) Hint(workout.phase.name)
 }
 
 @Composable
@@ -241,4 +285,64 @@ fun Progress(w: Workout) {
     val progress by androidx.compose.animation.core.animateFloatAsState(w.count.toFloat() / w.total, label = "Sets")
     LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth(), trackColor = colors.outline)
     Hint("${w.count} of ${w.total} sets logged")
+}
+
+@Composable
+private fun PlanChecklist(c: Trainer, date: LocalDate, items: List<Pair<Exercise, String>>) {
+    val plan = gymProgram(c.p.experience)?.id ?: return
+    val keys = items.mapIndexed { i, (exercise, _) -> "$date/$plan/$i/${exercise.id}" }
+    var retry by remember { mutableIntStateOf(0) }
+    var failed by remember(retry) { mutableStateOf(false) }
+    val flow = remember(c.store, retry) { c.store.checklist.catch { failed = true } }
+    val checked by flow.collectAsState(initial = null)
+    val saveFailed by c.store.checklistError.collectAsState()
+    if (failed) {
+        Hint("Couldn’t load the checklist.", true)
+        Link("Try again") { retry++ }
+        return
+    }
+    val marks = checked
+    if (marks == null) {
+        CircularProgressIndicator()
+        return
+    }
+    // Keep old checklist marks visible without counting them against a revised workout.
+    val previousPrefix = "$date/${plan.substringBeforeLast('-')}-v1/"
+    val previous = marks.filter { it.startsWith(previousPrefix) }
+        .mapNotNull { library[it.substringAfterLast('/')]?.name }
+    if (previous.isNotEmpty()) Hint("Checked on the previous plan · " + previous.joinToString())
+    if (keys.isEmpty()) return
+    val count = keys.count { it in marks }
+    val fraction = count.toFloat() / keys.size
+    val fill by androidx.compose.animation.core.animateFloatAsState(
+        fraction, androidx.compose.animation.core.tween(160), label = "Checklist progress"
+    )
+    Row(
+        Modifier.fillMaxWidth().semantics(mergeDescendants = true) {
+            stateDescription = "$count of ${keys.size} exercises checked"
+            progressBarRangeInfo = ProgressBarRangeInfo(fraction, 0f..1f)
+        },
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        val ends = androidx.compose.foundation.shape.CircleShape
+        Box(Modifier.weight(1f).height(3.dp).background(colors.outline, ends)) {
+            Box(Modifier.fillMaxWidth(fill).fillMaxHeight().background(colors.primary, ends))
+        }
+        Text("$count / ${keys.size}", style = MaterialTheme.typography.labelMedium,
+            color = colors.onSurfaceVariant, maxLines = 1)
+    }
+    if (saveFailed) Hint("Couldn’t save that check. Tap again to retry.", true)
+    items.forEachIndexed { index, (exercise, target) ->
+        val key = keys[index]
+        val marked = key in marks
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Checkbox(marked, { c.store.togglePlanItem(key) }, Modifier.size(48.dp).semantics {
+                contentDescription = "Checklist: ${exercise.name}"
+            })
+            Box(Modifier.weight(1f)) {
+                ExerciseRow(exercise, target, false, crossed = marked) { c.open(exercise.id, date) }
+            }
+        }
+    }
 }
